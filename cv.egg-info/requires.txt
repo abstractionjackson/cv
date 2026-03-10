@@ -1,0 +1,9 @@
+fastapi<1.0.0,>=0.116.0
+uvicorn[standard]<1.0.0,>=0.35.0
+sqlalchemy<3.0.0,>=2.0.38
+pydantic<3.0.0,>=2.11.0
+jsonschema<5.0.0,>=4.23.0
+
+[dev]
+pytest<9.0.0,>=8.3.0
+httpx<1.0.0,>=0.28.0
