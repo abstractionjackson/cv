@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
-from app import models
+from app import models, summary_generation
 from app.database import Base, get_db
 from app.main import app
 
@@ -115,6 +115,55 @@ def test_create_resume_and_export(client: TestClient) -> None:
     assert pdf_response.content.startswith(b"%PDF")
 
 
+def test_create_resume_with_multiple_websites(client: TestClient) -> None:
+    payload = {
+        "title": "Multi Website Resume",
+        "contact_info": {
+            "name": "Web User",
+            "email": "web@example.com",
+            "websites": ["https://web1.example.com", "https://web2.example.com"],
+        },
+        "summary": None,
+        "education": [],
+        "experiences": [],
+    }
+
+    response = client.post("/resumes", json=payload)
+    assert response.status_code == 201
+    created = response.json()
+    assert created["contact_info"]["websites"] == payload["contact_info"]["websites"]
+    assert created["contact_info"]["website"] == payload["contact_info"]["websites"][0]
+
+    resume_list = client.get("/resumes").json()
+    resume = next(item for item in resume_list if item["id"] == created["id"])
+    assert resume["contact_info"]["websites"] == payload["contact_info"]["websites"]
+
+
+def test_resume_websites_are_deduplicated(client: TestClient) -> None:
+    payload = {
+        "title": "Dedup Websites",
+        "contact_info": {
+            "name": "Dedup User",
+            "email": "dedup@example.com",
+            "websites": [
+                "https://duplicate.example.com",
+                "https://duplicate.example.com",
+                "https://unique.example.com",
+            ],
+        },
+        "summary": None,
+        "education": [],
+        "experiences": [],
+    }
+
+    response = client.post("/resumes", json=payload)
+    assert response.status_code == 201
+    resume_id = response.json()["id"]
+
+    export = client.get(f"/resumes/{resume_id}/export").json()
+    contact_info = export["resume"]["contact_info"]
+    assert contact_info["websites"] == ["https://duplicate.example.com", "https://unique.example.com"]
+    assert len(contact_info["websites"]) == len(set(contact_info["websites"]))
 def test_create_resume_with_unknown_highlight_returns_400(client: TestClient) -> None:
     payload = {
         "title": "Test Resume",
@@ -134,6 +183,89 @@ def test_create_resume_with_unknown_highlight_returns_400(client: TestClient) ->
     assert "does not exist" in response.json()["detail"]
 
 
+def test_generate_summary_returns_generated_text(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, str] = {}
+
+    def fake_generate_summary(resume):
+        captured["title"] = resume.title
+        return "Platform engineer with deep experience in modernization and delivery."
+
+    monkeypatch.setattr(summary_generation, "generate_summary", fake_generate_summary)
+
+    payload = {
+        "resume": {
+            "title": "Summary Target Resume",
+            "contact_info": {"name": "A", "email": "a@example.com"},
+            "summary": None,
+            "education": [],
+            "experiences": [
+                {
+                    "job_title": "Engineer",
+                    "employer": "Example Co",
+                    "description": "Modernized backend services.",
+                    "highlights": [{"text": "Improved release cadence across teams."}],
+                }
+            ],
+        }
+    }
+
+    response = client.post("/summaries/generate", json=payload)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "summary": "Platform engineer with deep experience in modernization and delivery."
+    }
+    assert captured["title"] == "Summary Target Resume"
+
+
+def test_generate_summary_requires_experience_content(client: TestClient) -> None:
+    payload = {
+        "resume": {
+            "title": "Empty Experience Resume",
+            "contact_info": {"name": "A", "email": "a@example.com"},
+            "summary": None,
+            "education": [],
+            "experiences": [{"job_title": "Engineer", "employer": "Example Co", "highlights": []}],
+        }
+    }
+
+    response = client.post("/summaries/generate", json=payload)
+
+    assert response.status_code == 400
+    assert "At least one experience description or highlight is required" in response.json()["detail"]
+
+
+def test_generate_summary_provider_failure_returns_503(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fake_generate_summary(_resume):
+        raise summary_generation.SummaryGenerationError("Could not reach Ollama.")
+
+    monkeypatch.setattr(summary_generation, "generate_summary", fake_generate_summary)
+
+    payload = {
+        "resume": {
+            "title": "Unavailable Provider Resume",
+            "contact_info": {"name": "A", "email": "a@example.com"},
+            "summary": None,
+            "education": [],
+            "experiences": [
+                {
+                    "job_title": "Engineer",
+                    "employer": "Example Co",
+                    "description": "Built services.",
+                    "highlights": [],
+                }
+            ],
+        }
+    }
+
+    response = client.post("/summaries/generate", json=payload)
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Could not reach Ollama."
+
+
 def test_create_highlight_rejects_blank_text(client: TestClient) -> None:
     response = client.post("/highlights", json={"text": "   "})
     assert response.status_code == 400
@@ -143,7 +275,7 @@ def test_create_highlight_rejects_blank_text(client: TestClient) -> None:
 def test_ui_home_and_document_pages_render(client: TestClient) -> None:
     home = client.get("/")
     assert home.status_code == 200
-    assert "cv Workspace" in home.text
+    assert 'alt="CV Workspace logo"' in home.text
     assert 'href="/ui/resumes"' in home.text
 
     document = client.get("/document")
@@ -205,6 +337,9 @@ def test_ui_resume_form_submission_creates_resume(client: TestClient) -> None:
     assert edit_response.status_code == 200
     assert "UI Resume" in edit_response.text
     assert "Save Resume" in edit_response.text
+    assert "Add summary" in edit_response.text
+    assert "Created from htmx form payload." in edit_response.text
+    assert 'data-role="summary-modal"' in edit_response.text
     assert 'data-role="highlight-modal"' in edit_response.text
     assert 'data-role="highlight-create-result"' in edit_response.text
 
@@ -221,6 +356,52 @@ def test_ui_resume_form_submission_creates_resume(client: TestClient) -> None:
     resumes_response_after = client.get("/resumes")
     assert resumes_response_after.status_code == 200
     assert not any(item["id"] == resume_id for item in resumes_response_after.json())
+
+
+def test_import_resume_json_file(client: TestClient) -> None:
+    payload = {
+        "title": "Import Source Resume",
+        "contact_info": {"name": "Import User", "email": "import@example.com"},
+        "summary": "Resume used for import testing.",
+        "education": [],
+        "experiences": [
+            {
+                "job_title": "Importer",
+                "employer": "Import Labs",
+                "highlights": [{"text": "Ensured JSON compatibility."}],
+            }
+        ],
+    }
+
+    create_response = client.post("/resumes", json=payload)
+    assert create_response.status_code == 201
+    resume_id = create_response.json()["id"]
+    export_response = client.get(f"/resumes/{resume_id}/export")
+    exported = export_response.json()
+
+    import_response = client.post(
+        "/ui/resumes/import",
+        files={
+            "resume_file": ("resume.json", json.dumps(exported).encode("utf-8"), "application/json"),
+        },
+    )
+    assert import_response.status_code == 200
+    assert payload["title"] in import_response.text
+
+    resumes_response = client.get("/resumes")
+    assert resumes_response.status_code == 200
+    assert len(resumes_response.json()) == 2
+
+
+def test_import_resume_invalid_json_shows_error(client: TestClient) -> None:
+    response = client.post(
+        "/ui/resumes/import",
+        files={"resume_file": ("resume.json", b"not-json", "application/json")},
+    )
+    assert response.status_code == 200
+    assert "Uploaded file is not valid JSON." in response.text
+    resumes = client.get("/resumes").json()
+    assert resumes == []
 
 
 def test_directory_dashboard_and_experience_crud(client: TestClient) -> None:

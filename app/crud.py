@@ -16,6 +16,7 @@ resume_load_options = (
     selectinload(models.Resume.experiences)
     .selectinload(models.Experience.highlight_links)
     .selectinload(models.ExperienceHighlight.highlight),
+    selectinload(models.Resume.website_links).selectinload(models.ResumeWebsite.website),
 )
 
 
@@ -452,6 +453,40 @@ def _apply_resume_sections(db: Session, resume: models.Resume, payload: schemas.
             )
 
 
+def _apply_resume_websites(db: Session, resume: models.Resume, contact_info: schemas.ContactInfo) -> None:
+    resume.website_links.clear()
+    db.flush()
+
+    raw_values = list(contact_info.websites or [])
+    if not raw_values and contact_info.website:
+        raw_values = [contact_info.website]
+
+    seen: set[str] = set()
+    website_values: list[str] = []
+    for value in raw_values:
+        cleaned = (value or "").strip()
+        if not cleaned or cleaned in seen:
+            continue
+        seen.add(cleaned)
+        website_values.append(cleaned)
+
+    website_records: list[models.ContactWebsite] = []
+    for idx, value in enumerate(website_values):
+        website = _get_or_create_contact_value(
+            db, models.ContactWebsite, value, field_label="Contact website"
+        )
+        if website:
+            website_records.append(website)
+            resume.website_links.append(
+                models.ResumeWebsite(website=website, display_order=idx)
+            )
+
+    if website_records:
+        resume.contact_website_id = website_records[0].id
+    else:
+        resume.contact_website_id = None
+
+
 def create_resume(db: Session, payload: schemas.ResumeWrite) -> models.Resume:
     contact = payload.contact_info
     name = _get_or_create_contact_value(
@@ -466,9 +501,6 @@ def create_resume(db: Session, payload: schemas.ResumeWrite) -> models.Resume:
     location = _get_or_create_contact_value(
         db, models.ContactLocation, contact.location, field_label="Contact location"
     )
-    website = _get_or_create_contact_value(
-        db, models.ContactWebsite, contact.website, field_label="Contact website"
-    )
     assert name is not None and email is not None
 
     resume = models.Resume(
@@ -477,12 +509,12 @@ def create_resume(db: Session, payload: schemas.ResumeWrite) -> models.Resume:
         contact_email_id=email.id,
         contact_phone_id=phone.id if phone else None,
         contact_location_id=location.id if location else None,
-        contact_website_id=website.id if website else None,
         summary=payload.summary,
     )
     db.add(resume)
     db.flush()
     _apply_resume_sections(db, resume, payload)
+    _apply_resume_websites(db, resume, contact)
     db.commit()
     db.refresh(resume)
     return get_resume(db, resume.id)  # type: ignore[return-value]
@@ -516,9 +548,6 @@ def update_resume(db: Session, resume_id: int, payload: schemas.ResumeWrite) -> 
     location = _get_or_create_contact_value(
         db, models.ContactLocation, contact.location, field_label="Contact location"
     )
-    website = _get_or_create_contact_value(
-        db, models.ContactWebsite, contact.website, field_label="Contact website"
-    )
     assert name is not None and email is not None
 
     resume.title = payload.title
@@ -526,9 +555,9 @@ def update_resume(db: Session, resume_id: int, payload: schemas.ResumeWrite) -> 
     resume.contact_email_id = email.id
     resume.contact_phone_id = phone.id if phone else None
     resume.contact_location_id = location.id if location else None
-    resume.contact_website_id = website.id if website else None
     resume.summary = payload.summary
     _apply_resume_sections(db, resume, payload)
+    _apply_resume_websites(db, resume, contact)
     db.commit()
     db.refresh(resume)
     return get_resume(db, resume.id)
@@ -578,6 +607,13 @@ def to_resume_read(resume: models.Resume) -> schemas.ResumeRead:
             )
         )
 
+    website_links = sorted(resume.website_links, key=lambda item: item.display_order)
+    websites = [
+        link.website.value
+        for link in website_links
+        if link.website and link.website.value
+    ]
+
     return schemas.ResumeRead(
         id=resume.id,
         title=resume.title,
@@ -586,7 +622,8 @@ def to_resume_read(resume: models.Resume) -> schemas.ResumeRead:
             email=resume.contact_email.value if resume.contact_email else "",
             phone=resume.contact_phone.value if resume.contact_phone else None,
             location=resume.contact_location.value if resume.contact_location else None,
-            website=resume.contact_website.value if resume.contact_website else None,
+            website=websites[0] if websites else resume.contact_website.value if resume.contact_website else None,
+            websites=websites,
         ),
         summary=resume.summary,
         education=education,
