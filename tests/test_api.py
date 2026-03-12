@@ -120,6 +120,12 @@ def test_create_resume_with_unknown_highlight_returns_400(client: TestClient) ->
     assert "does not exist" in response.json()["detail"]
 
 
+def test_create_highlight_rejects_blank_text(client: TestClient) -> None:
+    response = client.post("/highlights", json={"text": "   "})
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Highlight text is required."
+
+
 def test_ui_home_and_document_pages_render(client: TestClient) -> None:
     home = client.get("/")
     assert home.status_code == 200
@@ -183,6 +189,8 @@ def test_ui_resume_form_submission_creates_resume(client: TestClient) -> None:
     assert edit_response.status_code == 200
     assert "UI Resume" in edit_response.text
     assert "Save Resume" in edit_response.text
+    assert 'data-role="highlight-modal"' in edit_response.text
+    assert 'data-role="highlight-create-result"' in edit_response.text
 
     # Test delete UI route
     delete_response = client.post(f"/ui/resume/{resume_id}/delete")
@@ -344,6 +352,19 @@ def test_directory_dashboard_and_experience_crud(client: TestClient) -> None:
         f"/ui/directory/experience/highlights/{locked_highlight_id}/delete"
     )
     assert locked_highlight_locked_delete.status_code == 400
+
+
+def test_ui_highlight_create_partial_returns_payload(client: TestClient) -> None:
+    response = client.post("/ui/highlights/create", data={"value": "Modal Created Highlight"})
+    assert response.status_code == 200
+    assert 'data-role="highlight-create-payload"' in response.text
+    assert 'data-status="success"' in response.text
+    assert 'data-highlight-text="Modal Created Highlight"' in response.text
+
+    session_factory = app.state._testing_session_local
+    with session_factory() as db:
+        highlight = db.scalar(select(models.Highlight).where(models.Highlight.text == "Modal Created Highlight"))
+        assert highlight is not None
 
 
 def test_ui_create_resume_persists_new_contact_values(client: TestClient) -> None:

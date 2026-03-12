@@ -376,6 +376,8 @@ def delete_highlight_value(db: Session, highlight_id: int) -> None:
 
 def create_highlight(db: Session, payload: schemas.HighlightCreate) -> models.Highlight:
     text = payload.text.strip()
+    if not text:
+        raise ValueError("Highlight text is required.")
     existing = db.scalar(select(models.Highlight).where(models.Highlight.text == text))
     if existing:
         return existing

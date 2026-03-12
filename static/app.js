@@ -42,9 +42,6 @@ class ResumeComposer extends HTMLElement {
       highlights: [],
     });
     this.initialResume = parseJsonScript(this, "initial-resume", null);
-    this.highlightByText = new Map(
-      this.reusable.highlights.map((item) => [item.text, item]),
-    );
     this.form = this.closest("form");
     this.payloadInput = this.form.querySelector("#resume-payload");
     this.contactModal = this.querySelector('[data-role="contact-modal"]');
@@ -52,6 +49,11 @@ class ResumeComposer extends HTMLElement {
     this.contactModalLabel = this.contactModal?.querySelector('[data-role="contact-modal-label"]') ?? null;
     this.contactModalInput = this.contactModal?.querySelector('[data-role="contact-modal-input"]') ?? null;
     this.pendingContactSelect = null;
+    this.highlightModal = this.querySelector('[data-role="highlight-modal"]');
+    this.highlightModalInput = this.highlightModal?.querySelector('[data-role="highlight-modal-input"]') ?? null;
+    this.highlightModalError = this.highlightModal?.querySelector('[data-role="highlight-modal-error"]') ?? null;
+    this.highlightCreateResult = this.querySelector('[data-role="highlight-create-result"]');
+    this.pendingHighlightEntry = null;
 
     this.educationList = this.querySelector('[data-role="education-list"]');
     this.experienceList = this.querySelector('[data-role="experience-list"]');
@@ -59,6 +61,8 @@ class ResumeComposer extends HTMLElement {
     this.contactEdit = this.querySelector('[data-role="contact-edit"]');
     this.contactEditBtn = this.querySelector('[data-action="edit-contact"]');
 
+    this.sortHighlights();
+    this.refreshHighlightIndexes();
     this.configureTemplateSelectors();
     this.bindEvents();
     this.hydrate();
@@ -66,6 +70,11 @@ class ResumeComposer extends HTMLElement {
 
   bindEvents() {
     this.addEventListener("click", (event) => {
+      const highlightItem = event.target.closest('[data-role="highlight-item"]');
+      if (highlightItem) {
+        this.selectHighlightItem(highlightItem);
+      }
+
       const button = event.target.closest("button[data-action]");
       if (!button) {
         return;
@@ -82,12 +91,24 @@ class ResumeComposer extends HTMLElement {
         this.addExperienceFromTemplate();
       } else if (action === "remove-entry") {
         button.closest("article")?.remove();
-      } else if (action === "add-highlight-line") {
-        this.addHighlightLine(button);
+      } else if (action === "activate-highlight") {
+        this.moveSelectedHighlights(button, "available-highlights", "active-highlights");
+      } else if (action === "deactivate-highlight") {
+        this.moveSelectedHighlights(button, "active-highlights", "available-highlights");
+      } else if (action === "open-highlight-modal") {
+        this.openHighlightModal(button.closest(".experience-entry"));
+      } else if (action === "move-highlight-up") {
+        this.reorderSelectedHighlight(button.closest(".experience-entry"), -1);
+      } else if (action === "move-highlight-down") {
+        this.reorderSelectedHighlight(button.closest(".experience-entry"), 1);
       } else if (action === "edit-contact") {
         this.openContactEdit();
       } else if (action === "save-contact") {
         this.saveContact();
+      } else if (action === "highlight-modal-cancel") {
+        this.closeHighlightModal();
+      } else if (action === "highlight-modal-save") {
+        this.saveHighlightModalValue();
       } else if (action === "edit-entry") {
         this.openEntryEdit(button.closest("article.entry-card"));
       } else if (action === "save-entry") {
@@ -116,6 +137,23 @@ class ResumeComposer extends HTMLElement {
       }
     });
 
+    this.highlightModal?.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      this.closeHighlightModal();
+    });
+    this.highlightModalInput?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        this.saveHighlightModalValue();
+      }
+    });
+    this.highlightCreateResult?.addEventListener("htmx:afterSwap", () => this.handleHighlightCreateResult());
+    this.addEventListener("keydown", (event) => this.handleHighlightListKeydown(event));
+    this.addEventListener("dragstart", (event) => this.handleHighlightDragStart(event));
+    this.addEventListener("dragover", (event) => this.handleHighlightDragOver(event));
+    this.addEventListener("drop", (event) => this.handleHighlightDrop(event));
+    this.addEventListener("dragend", () => this.handleHighlightDragEnd());
+
     this.form?.addEventListener("submit", () => {
       const payload = this.buildPayload();
       this.payloadInput.value = JSON.stringify(payload);
@@ -137,6 +175,451 @@ class ResumeComposer extends HTMLElement {
       option.value = String(index);
       option.textContent = `${experience.job_title} @ ${experience.employer}`;
       experienceSelect?.append(option);
+    });
+  }
+
+  sortHighlights() {
+    if (!Array.isArray(this.reusable.highlights)) {
+      this.reusable.highlights = [];
+      return;
+    }
+    this.reusable.highlights.sort((left, right) => left.text.localeCompare(right.text));
+  }
+
+  refreshHighlightIndexes() {
+    this.highlightByText = new Map();
+    this.highlightById = new Map();
+    this.reusable.highlights.forEach((item) => {
+      this.highlightByText.set(item.text, item);
+      if (item.id !== null && typeof item.id !== "undefined") {
+        this.highlightById.set(Number(item.id), item);
+      }
+    });
+  }
+
+  highlightKey(item) {
+    if (item && item.id !== null && typeof item.id !== "undefined") {
+      return `id:${item.id}`;
+    }
+    return `text:${item.text}`;
+  }
+
+  optionToHighlight(option) {
+    if (!option) {
+      return null;
+    }
+    const id = option.dataset.highlightId ? Number(option.dataset.highlightId) : null;
+    return {
+      id: Number.isNaN(id) ? null : id,
+      text: option.dataset.highlightText || option.textContent || "",
+    };
+  }
+
+  createHighlightOption(item, role) {
+    const option = document.createElement("button");
+    option.type = "button";
+    option.className = "highlight-item";
+    option.dataset.role = "highlight-item";
+    option.dataset.highlightKey = this.highlightKey(item);
+    option.dataset.highlightText = item.text;
+    option.dataset.highlightId = item.id ?? "";
+    option.setAttribute("role", "option");
+    option.setAttribute("aria-selected", "false");
+    option.textContent = item.text;
+    if (role === "active-highlights") {
+      option.draggable = true;
+    }
+    return option;
+  }
+
+  normalizeHighlight(highlight) {
+    if (!highlight) {
+      return null;
+    }
+    if (typeof highlight === "string") {
+      const text = highlight.trim();
+      if (!text) {
+        return null;
+      }
+      return this.highlightByText.get(text) ?? { id: null, text };
+    }
+    const text = (highlight.text || "").trim();
+    if (!text) {
+      return null;
+    }
+    if (highlight.id !== null && typeof highlight.id !== "undefined") {
+      return this.highlightById.get(Number(highlight.id)) ?? { id: Number(highlight.id), text };
+    }
+    return this.highlightByText.get(text) ?? { id: null, text };
+  }
+
+  normalizeHighlights(highlights = []) {
+    const seen = new Set();
+    return highlights
+      .map((item) => this.normalizeHighlight(item))
+      .filter((item) => item && item.text)
+      .filter((item) => {
+        const key = this.highlightKey(item);
+        if (seen.has(key)) {
+          return false;
+        }
+        seen.add(key);
+        return true;
+      });
+  }
+
+  getHighlightSelect(entry, role) {
+    return entry?.querySelector(`[data-role="${role}"]`) ?? null;
+  }
+
+  populateHighlightSelect(select, items, options = {}) {
+    if (!select) {
+      return;
+    }
+    const { sort = false } = options;
+    const nextItems = sort
+      ? [...items].sort((left, right) => left.text.localeCompare(right.text))
+      : items;
+    const children = nextItems.map((item) => this.createHighlightOption(item, select.dataset.role));
+    if (children.length === 0) {
+      const emptyState = document.createElement("div");
+      emptyState.className = "highlight-empty-state";
+      emptyState.textContent = "No highlights";
+      select.replaceChildren(emptyState);
+      return;
+    }
+    select.replaceChildren(...children);
+  }
+
+  getEntryHighlights(entry, role) {
+    const select = this.getHighlightSelect(entry, role);
+    return select
+      ? Array.from(select.querySelectorAll('[data-role="highlight-item"]'))
+          .map((option) => this.optionToHighlight(option))
+          .filter(Boolean)
+      : [];
+  }
+
+  renderExperienceHighlights(entry, activeHighlights = []) {
+    const active = this.normalizeHighlights(activeHighlights);
+    const activeKeys = new Set(active.map((item) => this.highlightKey(item)));
+    const available = this.reusable.highlights.filter((item) => !activeKeys.has(this.highlightKey(item)));
+    this.populateHighlightSelect(this.getHighlightSelect(entry, "active-highlights"), active);
+    this.populateHighlightSelect(this.getHighlightSelect(entry, "available-highlights"), available, { sort: true });
+  }
+
+  clearSelectedHighlights(entry) {
+    entry?.querySelectorAll('[data-role="highlight-item"][aria-selected="true"]').forEach((item) => {
+      item.setAttribute("aria-selected", "false");
+      item.classList.remove("is-selected");
+    });
+  }
+
+  selectHighlightItem(item) {
+    const entry = item.closest(".experience-entry");
+    if (!entry) {
+      return;
+    }
+    this.clearSelectedHighlights(entry);
+    item.setAttribute("aria-selected", "true");
+    item.classList.add("is-selected");
+    item.focus();
+  }
+
+  getSelectedHighlightItem(entry, role) {
+    const container = role ? this.getHighlightSelect(entry, role) : entry;
+    return container?.querySelector('[data-role="highlight-item"][aria-selected="true"]') ?? null;
+  }
+
+  reorderSelectedHighlight(entry, direction) {
+    if (!entry) {
+      return;
+    }
+    const selected = this.getSelectedHighlightItem(entry, "active-highlights");
+    if (!selected) {
+      return;
+    }
+    this.moveHighlightItem(selected, direction);
+  }
+
+  moveHighlightItem(item, direction) {
+    const list = item.closest('[data-role="active-highlights"]');
+    if (!list) {
+      return;
+    }
+    const sibling = direction < 0 ? item.previousElementSibling : item.nextElementSibling;
+    if (!sibling || !sibling.matches('[data-role="highlight-item"]')) {
+      return;
+    }
+    if (direction < 0) {
+      list.insertBefore(item, sibling);
+    } else {
+      list.insertBefore(sibling, item);
+    }
+    this.selectHighlightItem(item);
+  }
+
+  focusAdjacentHighlight(item, direction) {
+    const sibling = direction < 0 ? item.previousElementSibling : item.nextElementSibling;
+    if (sibling?.matches?.('[data-role="highlight-item"]')) {
+      this.selectHighlightItem(sibling);
+    }
+  }
+
+  handleHighlightListKeydown(event) {
+    const item = event.target.closest('[data-role="highlight-item"]');
+    if (!item) {
+      return;
+    }
+    const list = item.parentElement;
+    const isActiveList = list?.dataset.role === "active-highlights";
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (isActiveList) {
+        this.moveHighlightItem(item, -1);
+      } else {
+        this.focusAdjacentHighlight(item, -1);
+      }
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (isActiveList) {
+        this.moveHighlightItem(item, 1);
+      } else {
+        this.focusAdjacentHighlight(item, 1);
+      }
+    }
+  }
+
+  handleHighlightDragStart(event) {
+    const item = event.target.closest('[data-role="highlight-item"]');
+    const list = item?.parentElement;
+    if (!item || list?.dataset.role !== "active-highlights") {
+      return;
+    }
+    this.draggedHighlightItem = item;
+    this.selectHighlightItem(item);
+    item.classList.add("is-dragging");
+    event.dataTransfer?.setData("text/plain", item.dataset.highlightKey || "");
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = "move";
+    }
+  }
+
+  handleHighlightDragOver(event) {
+    const list = event.target.closest('[data-role="active-highlights"]');
+    if (!list || !this.draggedHighlightItem) {
+      return;
+    }
+    event.preventDefault();
+    const items = Array.from(list.querySelectorAll('[data-role="highlight-item"]:not(.is-dragging)'));
+    const nextItem = items.find((item) => {
+      const rect = item.getBoundingClientRect();
+      return event.clientY < rect.top + rect.height / 2;
+    });
+    if (nextItem) {
+      list.insertBefore(this.draggedHighlightItem, nextItem);
+    } else {
+      list.append(this.draggedHighlightItem);
+    }
+  }
+
+  handleHighlightDrop(event) {
+    const list = event.target.closest('[data-role="active-highlights"]');
+    if (!list || !this.draggedHighlightItem) {
+      return;
+    }
+    event.preventDefault();
+    this.selectHighlightItem(this.draggedHighlightItem);
+  }
+
+  handleHighlightDragEnd() {
+    if (!this.draggedHighlightItem) {
+      return;
+    }
+    this.draggedHighlightItem.classList.remove("is-dragging");
+    this.draggedHighlightItem = null;
+  }
+
+  moveSelectedHighlights(button, fromRole, toRole) {
+    const entry = button.closest(".experience-entry");
+    if (!entry) {
+      return;
+    }
+    const fromSelect = this.getHighlightSelect(entry, fromRole);
+    const toSelect = this.getHighlightSelect(entry, toRole);
+    if (!fromSelect || !toSelect) {
+      return;
+    }
+    const selected = this.getSelectedHighlightItem(entry, fromRole);
+    if (!selected) {
+      return;
+    }
+    const selectedHighlight = this.optionToHighlight(selected);
+    if (!selectedHighlight) {
+      return;
+    }
+    const existing = new Set(this.getEntryHighlights(entry, toRole).map((item) => this.highlightKey(item)));
+    const selectedKey = this.highlightKey(selectedHighlight);
+    if (!existing.has(this.highlightKey(selectedHighlight))) {
+      const nextItem = this.createHighlightOption(selectedHighlight, toRole);
+      toSelect.querySelector(".highlight-empty-state")?.remove();
+      toSelect.append(nextItem);
+      this.selectHighlightItem(nextItem);
+    }
+    selected.remove();
+    if (toRole === "available-highlights") {
+      this.populateHighlightSelect(toSelect, this.getEntryHighlights(entry, toRole), { sort: true });
+      const movedItem = toSelect.querySelector(`[data-highlight-key="${selectedKey}"]`);
+      if (movedItem) {
+        this.selectHighlightItem(movedItem);
+      }
+    }
+    if (!fromSelect.querySelector('[data-role="highlight-item"]')) {
+      this.populateHighlightSelect(fromSelect, [], { sort: false });
+    }
+  }
+
+  openHighlightModal(entry) {
+    if (!entry || !this.highlightModal) {
+      return;
+    }
+    this.pendingHighlightEntry = entry;
+    if (this.highlightCreateResult) {
+      this.highlightCreateResult.replaceChildren();
+    }
+    if (this.highlightModalInput) {
+      this.highlightModalInput.value = "";
+      this.highlightModalInput.focus();
+    }
+    this.setHighlightModalError("");
+    if (!this.highlightModal.open) {
+      this.highlightModal.showModal();
+    }
+    queueMicrotask(() => this.highlightModalInput?.focus());
+  }
+
+  closeHighlightModal() {
+    if (this.highlightModal?.open) {
+      this.highlightModal.close();
+    }
+    if (this.highlightModalInput) {
+      this.highlightModalInput.value = "";
+    }
+    if (this.highlightCreateResult) {
+      this.highlightCreateResult.replaceChildren();
+    }
+    this.setHighlightModalError("");
+    this.pendingHighlightEntry = null;
+  }
+
+  setHighlightModalError(message) {
+    if (!this.highlightModalError) {
+      return;
+    }
+    if (!message) {
+      this.highlightModalError.setAttribute("hidden", "");
+      this.highlightModalError.textContent = "";
+      this.highlightModalError.className = "highlight-modal-error";
+      return;
+    }
+    this.highlightModalError.removeAttribute("hidden");
+    this.highlightModalError.className = "highlight-modal-error error-banner";
+    this.highlightModalError.textContent = message;
+  }
+
+  saveHighlightModalValue() {
+    const value = this.highlightModalInput?.value.trim() || "";
+    if (!value) {
+      this.setHighlightModalError("Highlight text is required.");
+      this.highlightModalInput?.focus();
+      return;
+    }
+    if (typeof htmx === "undefined" || !this.highlightCreateResult) {
+      this.setHighlightModalError("HTMX is required to create highlights from this dialog.");
+      return;
+    }
+    this.setHighlightModalError("");
+    htmx.ajax("POST", "/ui/highlights/create", {
+      source: this.querySelector('[data-action="highlight-modal-save"]'),
+      target: this.highlightCreateResult,
+      swap: "innerHTML",
+      values: { value },
+    });
+  }
+
+  handleHighlightCreateResult() {
+    const payload = this.highlightCreateResult?.querySelector('[data-role="highlight-create-payload"]');
+    if (!payload) {
+      return;
+    }
+    if (payload.dataset.status === "error") {
+      this.setHighlightModalError(payload.dataset.message || "Could not create highlight.");
+      this.highlightModalInput?.focus();
+      return;
+    }
+    const text = payload.dataset.highlightText || "";
+    const id = Number(payload.dataset.highlightId);
+    const highlight = {
+      id: Number.isNaN(id) ? null : id,
+      text,
+    };
+    const reusableHighlight = this.upsertReusableHighlight(highlight);
+    this.refreshAvailableHighlightsAcrossEntries();
+    if (this.pendingHighlightEntry) {
+      this.addHighlightToActiveList(this.pendingHighlightEntry, reusableHighlight);
+    }
+    this.closeHighlightModal();
+  }
+
+  upsertReusableHighlight(highlight) {
+    const existingById =
+      highlight.id !== null && typeof highlight.id !== "undefined"
+        ? this.highlightById.get(Number(highlight.id))
+        : null;
+    if (existingById) {
+      return existingById;
+    }
+    const existingByText = this.highlightByText.get(highlight.text);
+    if (existingByText) {
+      return existingByText;
+    }
+    this.reusable.highlights.push({ id: highlight.id, text: highlight.text });
+    this.sortHighlights();
+    this.refreshHighlightIndexes();
+    return this.highlightByText.get(highlight.text) ?? { id: highlight.id, text: highlight.text };
+  }
+
+  addHighlightToActiveList(entry, highlight) {
+    const activeSelect = this.getHighlightSelect(entry, "active-highlights");
+    const availableSelect = this.getHighlightSelect(entry, "available-highlights");
+    if (!activeSelect || !availableSelect) {
+      return;
+    }
+    const key = this.highlightKey(highlight);
+    const activeExists = Array.from(activeSelect.querySelectorAll('[data-role="highlight-item"]')).some(
+      (option) => option.dataset.highlightKey === key,
+    );
+    if (!activeExists) {
+      activeSelect.querySelector(".highlight-empty-state")?.remove();
+      const nextItem = this.createHighlightOption(highlight, "active-highlights");
+      activeSelect.append(nextItem);
+      this.selectHighlightItem(nextItem);
+    }
+    Array.from(availableSelect.querySelectorAll('[data-role="highlight-item"]'))
+      .filter((option) => option.dataset.highlightKey === key)
+      .forEach((option) => option.remove());
+    if (!availableSelect.querySelector('[data-role="highlight-item"]')) {
+      this.populateHighlightSelect(availableSelect, [], { sort: true });
+    }
+  }
+
+  refreshAvailableHighlightsAcrossEntries() {
+    this.experienceList?.querySelectorAll(".experience-entry").forEach((entry) => {
+      const activeKeys = new Set(
+        this.getEntryHighlights(entry, "active-highlights").map((item) => this.highlightKey(item)),
+      );
+      const available = this.reusable.highlights.filter((item) => !activeKeys.has(this.highlightKey(item)));
+      this.populateHighlightSelect(this.getHighlightSelect(entry, "available-highlights"), available, { sort: true });
     });
   }
 
@@ -306,14 +789,7 @@ class ResumeComposer extends HTMLElement {
       this.contactEditBtn?.removeAttribute("hidden");
 
       (this.initialResume.education || []).forEach((education) => this.addEducationEntry(education, false));
-      (this.initialResume.experiences || []).forEach((experience) =>
-        this.addExperienceEntry({
-          ...experience,
-          highlights: (experience.highlights || []).map((highlight) =>
-            typeof highlight === "string" ? highlight : highlight.text,
-          ),
-        }, false),
-      );
+      (this.initialResume.experiences || []).forEach((experience) => this.addExperienceEntry(experience, false));
     }
     // No auto-add of empty entries; user clicks Add to create new ones
   }
@@ -431,11 +907,6 @@ class ResumeComposer extends HTMLElement {
   }
 
   addExperienceEntry(initial = {}, editMode = true) {
-    const options = this.reusable.highlights
-      .map((highlight) => `<option value="${highlight.text.replaceAll('"', "&quot;")}"></option>`)
-      .join("");
-    const datalistId = `highlights-${Math.random().toString(36).slice(2, 9)}`;
-
     const jobTitle = initial.job_title || "";
     const employer = initial.employer || "";
     const startDate = initial.start_date || "";
@@ -477,17 +948,36 @@ class ResumeComposer extends HTMLElement {
           <label><input type="checkbox" data-field="is_current" /> Current Role</label>
         </div>
         <label>Description <textarea data-field="description" rows="2"></textarea></label>
-        <label>Highlights (one bullet per line)
-          <textarea data-field="highlights" rows="4" placeholder="Built X&#10;Improved Y"></textarea>
-        </label>
-        <div class="inline-actions">
-          <label>
-            Add existing highlight
-            <input type="text" data-role="highlight-draft" list="${datalistId}" />
-            <datalist id="${datalistId}">${options}</datalist>
-          </label>
-          <button type="button" data-action="add-highlight-line" class="secondary">Add Highlight</button>
+        <div class="highlight-picker-toolbar">
+          <button type="button" class="icon-button secondary outline highlight-toolbar-button" data-action="open-highlight-modal" title="Add highlight">
+            <span class="material-symbols-outlined">add</span>
+          </button>
         </div>
+        <div class="highlight-picker">
+          <div class="highlight-column">
+            <span class="highlight-column-label">Active Highlights</span>
+            <div class="highlight-list" data-role="active-highlights" role="listbox" aria-label="Active highlights"></div>
+          </div>
+          <div class="highlight-picker-actions">
+            <button type="button" class="icon-button secondary outline highlight-picker-button" data-action="activate-highlight" title="Activate highlight">
+              <span class="material-symbols-outlined">arrow_back</span>
+            </button>
+            <button type="button" class="icon-button secondary outline highlight-picker-button" data-action="deactivate-highlight" title="Deactivate highlight">
+              <span class="material-symbols-outlined">arrow_forward</span>
+            </button>
+            <button type="button" class="icon-button secondary outline highlight-picker-button" data-action="move-highlight-up" title="Move highlight up">
+              <span class="material-symbols-outlined">arrow_upward</span>
+            </button>
+            <button type="button" class="icon-button secondary outline highlight-picker-button" data-action="move-highlight-down" title="Move highlight down">
+              <span class="material-symbols-outlined">arrow_downward</span>
+            </button>
+          </div>
+          <div class="highlight-column">
+            <span class="highlight-column-label">Available Highlights</span>
+            <div class="highlight-list" data-role="available-highlights" role="listbox" aria-label="Available highlights"></div>
+          </div>
+        </div>
+        <p class="directory-hint">Click a highlight to select it. Use the arrow buttons, keyboard arrows, or drag active highlights to reorder them.</p>
         <footer class="actions-row entry-edit-actions">
           <button type="button" class="secondary" data-action="save-entry">Done</button>
           <button type="button" class="secondary outline" data-action="remove-entry">Remove</button>
@@ -503,28 +993,11 @@ class ResumeComposer extends HTMLElement {
       }
       if (input.type === "checkbox") {
         input.checked = Boolean(value);
-      } else if (key === "highlights") {
-        input.value = Array.isArray(value) ? value.join("\n") : value || "";
       } else {
         input.value = value ?? "";
       }
     });
-  }
-
-  addHighlightLine(button) {
-    const entry = button.closest(".experience-entry");
-    if (!entry) {
-      return;
-    }
-    const draftInput = entry.querySelector('[data-role="highlight-draft"]');
-    const value = draftInput.value.trim();
-    if (!value) {
-      return;
-    }
-    const highlightsField = entry.querySelector('[data-field="highlights"]');
-    const current = highlightsField.value.trim();
-    highlightsField.value = current ? `${current}\n${value}` : value;
-    draftInput.value = "";
+    this.renderExperienceHighlights(article, initial.highlights || []);
   }
 
   buildPayload() {
@@ -559,15 +1032,11 @@ class ResumeComposer extends HTMLElement {
     });
 
     this.experienceList.querySelectorAll(".experience-entry").forEach((entry) => {
-      const lines = entry
-        .querySelector('[data-field="highlights"]')
-        .value.split("\n")
-        .map((item) => item.trim())
-        .filter((item) => item.length > 0);
-      const highlights = lines.map((line) => {
-        const existing = this.highlightByText.get(line);
-        return existing?.id ? { id: existing.id } : { text: line };
-      });
+      const highlights = this.getEntryHighlights(entry, "active-highlights").map((highlight) =>
+        highlight.id !== null && typeof highlight.id !== "undefined"
+          ? { id: highlight.id }
+          : { text: highlight.text },
+      );
 
       const experience = {
         job_title: entry.querySelector('[data-field="job_title"]').value.trim(),

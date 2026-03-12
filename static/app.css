@@ -318,3 +318,115 @@ article footer.card-actions {
 .entry-edit-actions {
   margin-top: 0.5rem;
 }
+
+.highlight-picker-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.highlight-toolbar-button,
+.highlight-picker-button {
+  padding: 0.2rem;
+  min-width: 2rem;
+  min-height: 2rem;
+}
+
+.highlight-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 1rem;
+  align-items: stretch;
+}
+
+.highlight-column {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  align-content: start;
+  border: 1px solid var(--pico-border-color);
+  border-radius: var(--pico-border-radius);
+  padding: 0.65rem;
+  background: var(--pico-card-background-color);
+  max-height: 43.75rem;
+}
+
+.highlight-column-label {
+  font-size: 0.875rem;
+  color: var(--pico-muted-color, var(--pico-secondary));
+}
+
+.highlight-list {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  min-height: 12rem;
+  max-height: calc(43.75rem - 2.5rem);
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: transparent;
+}
+
+.highlight-picker-actions {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: center;
+  align-content: center;
+}
+
+.highlight-item {
+  width: 100%;
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  border: 0;
+  border-bottom: 1px solid var(--pico-border-color);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  font-size: 0.95rem;
+  box-shadow: none;
+}
+
+.highlight-item:last-child {
+  border-bottom: 0;
+}
+
+.highlight-item:hover,
+.highlight-item:focus-visible {
+  background: color-mix(in srgb, var(--pico-primary) 8%, transparent);
+}
+
+.highlight-item.is-selected {
+  background: color-mix(in srgb, var(--pico-primary) 16%, transparent);
+  color: var(--pico-primary);
+}
+
+.highlight-item.is-dragging {
+  opacity: 0.55;
+}
+
+.highlight-empty-state {
+  padding: 0.75rem;
+  color: var(--pico-muted-color, var(--pico-secondary));
+  font-style: italic;
+}
+
+.highlight-modal-error {
+  margin-top: 0.75rem;
+}
+
+@media (max-width: 900px) {
+  .highlight-picker {
+    grid-template-columns: 1fr;
+  }
+
+  .highlight-picker-actions {
+    grid-auto-flow: column;
+    justify-content: start;
+  }
+}

@@ -34,7 +34,10 @@ def healthcheck() -> dict[str, str]:
 
 @app.post("/highlights", response_model=schemas.HighlightRead, status_code=status.HTTP_201_CREATED)
 def create_highlight(payload: schemas.HighlightCreate, db: Session = Depends(get_db)) -> models.Highlight:
-    return crud.create_highlight(db, payload)
+    try:
+        return crud.create_highlight(db, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @app.get("/highlights", response_model=list[schemas.HighlightRead])

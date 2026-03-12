@@ -113,6 +113,24 @@ def _validation_error_message(exc: ValidationError) -> str:
     )
 
 
+def _highlight_modal_response(
+    request: Request,
+    *,
+    highlight: models.Highlight | None = None,
+    error_message: str | None = None,
+    status_code: int = status.HTTP_200_OK,
+) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request,
+        "partials/highlight_modal_result.html",
+        {
+            "highlight": highlight,
+            "error_message": error_message,
+        },
+        status_code=status_code,
+    )
+
+
 def _directory_response(
     request: Request,
     db: Session,
@@ -388,6 +406,23 @@ def ui_directory_highlight_delete(
         status_message=status_message,
         status_code=status_code,
     )
+
+
+@router.post("/ui/highlights/create", response_class=HTMLResponse)
+def ui_resume_highlight_create(
+    request: Request,
+    value: Annotated[str, Form(...)],
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    try:
+        highlight = crud.create_highlight(db, schemas.HighlightCreate(text=value))
+    except ValueError as exc:
+        return _highlight_modal_response(
+            request,
+            error_message=str(exc),
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+    return _highlight_modal_response(request, highlight=highlight)
 
 @router.get("/ui/resume/{resume_id}/edit", response_class=HTMLResponse)
 def ui_resume_edit(request: Request, resume_id: int, db: Session = Depends(get_db)) -> HTMLResponse:

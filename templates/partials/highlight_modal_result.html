@@ -1,0 +1,10 @@
+{% if error_message %}
+<div data-role="highlight-create-payload" data-status="error" data-message="{{ error_message }}"></div>
+{% elif highlight %}
+<div
+  data-role="highlight-create-payload"
+  data-status="success"
+  data-highlight-id="{{ highlight.id }}"
+  data-highlight-text="{{ highlight.text }}"
+></div>
+{% endif %}
