@@ -5,16 +5,15 @@
   <header class="workspace-header">
     <h1>Document View</h1>
     <p>
-      This page is reserved for the upcoming formatted resume rendering flow (PDF/styled export).
+      Styled resume rendering is now available through dedicated HTML and PDF endpoints for saved resumes.
     </p>
   </header>
   <article>
     <p>
-      Next step: add template selection, print stylesheet, and PDF generation pipeline from stored resume
-      data.
+      Use <code>/resumes/{id}/document</code> for the styled HTML renderer and
+      <code>/resumes/{id}/pdf</code> for the PDF output generated from the same resume JSON export.
     </p>
     <a href="/" role="button" class="secondary">Back to workspace</a>
   </article>
 </main>
 {% endblock %}
-

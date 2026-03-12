@@ -64,8 +64,8 @@ def test_create_resume_and_export(client: TestClient) -> None:
                 "school": "State University",
                 "degree": "B.S. Computer Science",
                 "field_of_study": "Computer Science",
-                "start_date": "2015",
-                "end_date": "2019",
+                "start_date": "2015-09-01",
+                "end_date": "2019-05-15",
                 "location": "NYC",
                 "details": "Graduated magna cum laude",
             }
@@ -75,7 +75,7 @@ def test_create_resume_and_export(client: TestClient) -> None:
                 "job_title": "Senior Engineer",
                 "employer": "Acme Corp",
                 "location": "Remote",
-                "start_date": "2022-01",
+                "start_date": "2022-01-02",
                 "end_date": None,
                 "is_current": True,
                 "description": "Led platform modernization.",
@@ -99,6 +99,20 @@ def test_create_resume_and_export(client: TestClient) -> None:
     assert exported["schema_version"] == "1.0"
     assert exported["resume"]["title"] == payload["title"]
     assert len(exported["resume"]["experiences"][0]["highlights"]) == 2
+
+    document_response = client.get(f"/resumes/{resume_id}/document")
+    assert document_response.status_code == 200
+    assert "Senior Software Engineer Resume" in document_response.text
+    assert "Jordan Candidate" in document_response.text
+    assert "Acme Corp" in document_response.text
+    assert "Jan. 2nd, 2022 — Present" in document_response.text
+    assert "Sep. 1st, 2015 — May 15th, 2019" in document_response.text
+
+    pdf_response = client.get(f"/resumes/{resume_id}/pdf")
+    assert pdf_response.status_code == 200
+    assert pdf_response.headers["content-type"] == "application/pdf"
+    assert pdf_response.headers["content-disposition"] == f'inline; filename="resume-{resume_id}.pdf"'
+    assert pdf_response.content.startswith(b"%PDF")
 
 
 def test_create_resume_with_unknown_highlight_returns_400(client: TestClient) -> None:
@@ -130,6 +144,7 @@ def test_ui_home_and_document_pages_render(client: TestClient) -> None:
     home = client.get("/")
     assert home.status_code == 200
     assert "cv Workspace" in home.text
+    assert 'href="/ui/resumes"' in home.text
 
     document = client.get("/document")
     assert document.status_code == 200
@@ -163,7 +178,7 @@ def test_ui_resume_form_submission_creates_resume(client: TestClient) -> None:
                 "job_title": "Frontend Engineer",
                 "employer": "Browser Co",
                 "location": "Remote",
-                "start_date": "2021-01",
+                "start_date": "2021-01-03",
                 "end_date": "",
                 "is_current": True,
                 "description": "Built component systems.",
@@ -175,6 +190,7 @@ def test_ui_resume_form_submission_creates_resume(client: TestClient) -> None:
     response = client.post("/ui/resumes", data={"payload": json.dumps(payload)})
     assert response.status_code == 200
     assert "UI Resume" in response.text
+    assert "PDF" in response.text
 
     resumes_response = client.get("/resumes")
     assert resumes_response.status_code == 200
@@ -191,6 +207,12 @@ def test_ui_resume_form_submission_creates_resume(client: TestClient) -> None:
     assert "Save Resume" in edit_response.text
     assert 'data-role="highlight-modal"' in edit_response.text
     assert 'data-role="highlight-create-result"' in edit_response.text
+
+    resume_list_response = client.get("/ui/resumes")
+    assert resume_list_response.status_code == 200
+    assert f'/resumes/{resume_id}/pdf' in resume_list_response.text
+    assert '<button type="button" class="icon-button resume-card-action-button">' not in resume_list_response.text
+    assert "Jan. 3rd, 2021 — Present" in resume_list_response.text
 
     # Test delete UI route
     delete_response = client.post(f"/ui/resume/{resume_id}/delete")

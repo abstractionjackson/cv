@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>{{ resume.title }}</title>
+  </head>
+  <body>
+    <main class="resume-document">
+      <header class="resume-header">
+        <div class="resume-header-main">
+          <h1>{{ contact.name }}</h1>
+          {% if resume.summary %}
+          <p class="resume-summary">{{ resume.summary }}</p>
+          {% endif %}
+        </div>
+        {% if contact_items %}
+        <ul class="contact-list">
+          {% for item in contact_items %}
+          <li>{{ item }}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </header>
+
+      {% if resume.experiences %}
+      <section class="resume-section">
+        <h2>Experience</h2>
+        {% for experience in resume.experiences %}
+        <article class="resume-entry">
+          <header class="entry-header">
+            <div>
+              <h3>{{ experience.job_title }}</h3>
+              <p class="entry-subtitle">
+                {{ experience.employer }}{% if experience.location %} · {{ experience.location }}{% endif %}
+              </p>
+            </div>
+            <p class="entry-dates">{{ format_date_range(experience.start_date, experience.end_date, experience.is_current) }}</p>
+          </header>
+          {% if experience.description %}
+          <p class="entry-description">{{ experience.description }}</p>
+          {% endif %}
+          {% if experience.highlights %}
+          <ul class="highlight-list">
+            {% for highlight in experience.highlights %}
+            <li>{{ highlight.text }}</li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+        </article>
+        {% endfor %}
+      </section>
+      {% endif %}
+
+      {% if resume.education %}
+      <section class="resume-section">
+        <h2>Education</h2>
+        {% for education in resume.education %}
+        <article class="resume-entry">
+          <header class="entry-header">
+            <div>
+              <h3>{{ education.school }}</h3>
+              <p class="entry-subtitle">
+                {{ education.degree }}{% if education.field_of_study %}, {{ education.field_of_study }}{% endif %}
+                {% if education.location %} · {{ education.location }}{% endif %}
+              </p>
+            </div>
+            <p class="entry-dates">{{ format_date_range(education.start_date, education.end_date) }}</p>
+          </header>
+          {% if education.details %}
+          <p class="entry-description">{{ education.details }}</p>
+          {% endif %}
+        </article>
+        {% endfor %}
+      </section>
+      {% endif %}
+    </main>
+  </body>
+</html>

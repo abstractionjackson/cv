@@ -2,9 +2,10 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Response, status
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
-from app import crud, models, resume_export, schemas
+from app import crud, models, resume_export, resume_renderer, schemas
 from app.database import Base, engine, get_db
 from app.ui import router as ui_router
 from app.migrations import run_contact_info_migration
@@ -94,6 +95,33 @@ def export_resume(resume_id: int, db: Session = Depends(get_db)) -> dict:
     if resume is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resume not found.")
     return resume_export.build_validated_export(crud.to_resume_read(resume))
+
+
+@app.get("/resumes/{resume_id}/pdf")
+def render_resume_pdf(resume_id: int, db: Session = Depends(get_db)) -> Response:
+    resume = crud.get_resume(db, resume_id)
+    if resume is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resume not found.")
+    payload = resume_export.build_validated_export(crud.to_resume_read(resume))
+    try:
+        pdf = resume_renderer.render_resume_pdf(payload)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    filename = f"resume-{resume_id}.pdf"
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )
+
+
+@app.get("/resumes/{resume_id}/document", response_class=HTMLResponse)
+def render_resume_document(resume_id: int, db: Session = Depends(get_db)) -> str:
+    resume = crud.get_resume(db, resume_id)
+    if resume is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resume not found.")
+    payload = resume_export.build_validated_export(crud.to_resume_read(resume))
+    return resume_renderer.render_resume_html(payload)
 
 
 @app.get("/schemas/resume-export")

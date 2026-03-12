@@ -15,6 +15,55 @@ const cleanValue = (value) => {
   return trimmed === "" ? null : trimmed;
 };
 
+const MONTH_ABBREVIATIONS = [
+  "",
+  "Jan.",
+  "Feb.",
+  "Mar.",
+  "Apr.",
+  "May",
+  "Jun.",
+  "Jul.",
+  "Aug.",
+  "Sep.",
+  "Oct.",
+  "Nov.",
+  "Dec.",
+];
+
+const ordinalDay = (day) => {
+  if (day % 100 >= 11 && day % 100 <= 13) {
+    return `${day}th`;
+  }
+  const suffix = { 1: "st", 2: "nd", 3: "rd" }[day % 10] || "th";
+  return `${day}${suffix}`;
+};
+
+const formatDisplayDate = (value) => {
+  const trimmed = (value || "").trim();
+  if (!trimmed) {
+    return "";
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const [year, month, day] = trimmed.split("-").map(Number);
+    return `${MONTH_ABBREVIATIONS[month]} ${ordinalDay(day)}, ${year}`;
+  }
+  if (/^\d{4}-\d{2}$/.test(trimmed)) {
+    const [year, month] = trimmed.split("-").map(Number);
+    return `${MONTH_ABBREVIATIONS[month]} ${year}`;
+  }
+  if (/^\d{4}$/.test(trimmed)) {
+    return trimmed;
+  }
+  return trimmed;
+};
+
+const formatDateRange = (startDate, endDate, isCurrent = false) => {
+  const start = formatDisplayDate(startDate);
+  const end = isCurrent ? "Present" : formatDisplayDate(endDate);
+  return [start, end].filter(Boolean).join(" — ");
+};
+
 const CONTACT_CREATE_VALUE = "__create_contact__";
 const CONTACT_COLLECTION_MAP = {
   "contact.name": "contact_names",
@@ -748,8 +797,7 @@ class ResumeComposer extends HTMLElement {
       const startDate = article.querySelector('[data-field="start_date"]')?.value.trim() || "";
       const endDate = article.querySelector('[data-field="end_date"]')?.value.trim() || "";
       const isCurrent = article.querySelector('[data-field="is_current"]')?.checked;
-      const endLabel = isCurrent ? "Present" : endDate;
-      const datesText = [startDate, endLabel].filter(Boolean).join(" – ");
+      const datesText = formatDateRange(startDate, endDate, isCurrent);
       const el = (role) => article.querySelector(`[data-entry-display="${role}"]`);
       if (el("title")) el("title").textContent = jobTitle;
       if (el("subtitle")) el("subtitle").textContent = employer;
@@ -764,7 +812,7 @@ class ResumeComposer extends HTMLElement {
       const startDate = article.querySelector('[data-field="start_date"]')?.value.trim() || "";
       const endDate = article.querySelector('[data-field="end_date"]')?.value.trim() || "";
       const degreeLabel = [degree, fieldOfStudy].filter(Boolean).join(", ");
-      const datesText = [startDate, endDate].filter(Boolean).join(" – ");
+      const datesText = formatDateRange(startDate, endDate);
       const el = (role) => article.querySelector(`[data-entry-display="${role}"]`);
       if (el("title")) el("title").textContent = school;
       if (el("subtitle")) el("subtitle").textContent = degreeLabel;
@@ -859,7 +907,7 @@ class ResumeComposer extends HTMLElement {
     const degree = initial.degree || "";
     const fieldOfStudy = initial.field_of_study || "";
     const degreeLabel = [degree, fieldOfStudy].filter(Boolean).join(", ");
-    const datesText = [initial.start_date, initial.end_date].filter(Boolean).join(" – ");
+    const datesText = formatDateRange(initial.start_date, initial.end_date);
 
     const article = document.createElement("article");
     article.className = "entry-card education-entry";
@@ -912,8 +960,7 @@ class ResumeComposer extends HTMLElement {
     const startDate = initial.start_date || "";
     const endDate = initial.end_date || "";
     const isCurrent = initial.is_current || false;
-    const endLabel = isCurrent ? "Present" : endDate;
-    const datesText = [startDate, endLabel].filter(Boolean).join(" – ");
+    const datesText = formatDateRange(startDate, endDate, isCurrent);
 
     const article = document.createElement("article");
     article.className = "entry-card experience-entry";

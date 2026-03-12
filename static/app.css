@@ -11,6 +11,40 @@ main.container {
   margin: 2rem 0;
 }
 
+.workspace-header-main {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.workspace-header-main h1 {
+  margin-bottom: 0.35rem;
+}
+
+.workspace-header-main p {
+  margin: 0;
+}
+
+.workspace-nav {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.workspace-nav-link {
+  color: var(--pico-primary);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.workspace-nav-link:hover,
+.workspace-nav-link:focus-visible {
+  text-decoration: underline;
+}
+
 .actions-row {
   display: flex;
   gap: 0.75rem;
@@ -33,6 +67,7 @@ main.container {
 
 .resume-card {
   height: 100%;
+  padding-bottom: 0;
 }
 
 article footer.card-actions {
@@ -46,6 +81,32 @@ article footer.card-actions {
   display: flex;
   gap: 0.75rem;
   align-items: center;
+}
+
+.resume-card-action-button {
+  min-width: 2.1rem;
+  min-height: 2.1rem;
+  padding: 0.2rem;
+  margin-bottom: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--pico-muted-color, var(--pico-secondary));
+}
+
+.resume-card-action-link {
+  display: inline-flex;
+  text-decoration: none;
+}
+
+.resume-card-action-button:hover,
+.resume-card-action-button:focus-visible {
+  background: transparent;
+  color: var(--pico-primary);
+}
+
+.resume-export-link {
+  font-size: 0.9rem;
 }
 
 .entry-header {

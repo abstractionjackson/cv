@@ -12,9 +12,12 @@ from sqlalchemy.orm import Session
 
 from app import crud, models, schemas
 from app.database import get_db
+from app.presentation import format_date_range, format_display_date
 
 router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory="templates")
+templates.env.globals["format_date_range"] = format_date_range
+templates.env.filters["format_display_date"] = format_display_date
 
 
 def _collect_reusable_sections(db: Session) -> dict[str, list[dict[str, Any]]]:

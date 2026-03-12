@@ -3,12 +3,14 @@
     <h2>Resumes</h2>
     <button
       type="button"
-      class="secondary"
+      class="icon-button contrast"
+      aria-label="Create resume"
+      title="Create resume"
       hx-get="/ui/resume/new"
       hx-target="#main-view"
       hx-swap="innerHTML"
     >
-      Create Resume
+      <span class="material-symbols-outlined">add</span>
     </button>
   </header>
 
@@ -38,6 +40,10 @@
           {% for experience in resume.experiences %}
           <li>
             <strong>{{ experience.job_title }}</strong> at {{ experience.employer }}
+            {% set experience_dates = format_date_range(experience.start_date, experience.end_date, experience.is_current) %}
+            {% if experience_dates %}
+            <br /><small>{{ experience_dates }}</small>
+            {% endif %}
             {% if experience.highlights %}
             <ul>
               {% for highlight in experience.highlights %}
@@ -58,8 +64,9 @@
             <strong>{{ edu.school }}</strong>
             {% if edu.degree %} — {{ edu.degree }}{% endif %}
             {% if edu.field_of_study %}, {{ edu.field_of_study }}{% endif %}
-            {% if edu.start_date or edu.end_date %}
-            <br /><small>{{ edu.start_date or '' }}{% if edu.start_date and edu.end_date %} – {% endif %}{{ edu.end_date or '' }}</small>
+            {% set education_dates = format_date_range(edu.start_date, edu.end_date) %}
+            {% if education_dates %}
+            <br /><small>{{ education_dates }}</small>
             {% endif %}
           </li>
           {% endfor %}
@@ -68,23 +75,37 @@
 
       <footer class="card-actions">
         <div class="card-actions-start">
+          <a
+            href="/resumes/{{ resume.id }}/pdf"
+            target="_blank"
+            role="button"
+            class="icon-button resume-card-action-button resume-card-action-link"
+            aria-label="Open PDF"
+            title="Open PDF"
+          >
+            <span class="material-symbols-outlined">save</span>
+          </a>
           <button
             type="button"
-            class="secondary"
+            class="icon-button resume-card-action-button"
+            aria-label="Edit resume"
+            title="Edit resume"
             hx-get="/ui/resume/{{ resume.id }}/edit"
             hx-target="#main-view"
             hx-swap="innerHTML"
-          >Edit</button>
+          ><span class="material-symbols-outlined">edit</span></button>
           <button
             type="button"
-            class="danger"
+            class="icon-button resume-card-action-button"
+            aria-label="Delete resume"
+            title="Delete resume"
             hx-post="/ui/resume/{{ resume.id }}/delete"
             hx-target="#main-view"
             hx-swap="innerHTML"
             hx-confirm="Are you sure you want to delete this resume?"
-          >Delete</button>
+          ><span class="material-symbols-outlined">delete</span></button>
         </div>
-        <a href="/resumes/{{ resume.id }}/export" target="_blank">JSON Export</a>
+        <a href="/resumes/{{ resume.id }}/export" target="_blank" class="resume-export-link">JSON Export</a>
       </footer>
     </article>
     {% endfor %}
@@ -103,4 +124,3 @@
   </article>
   {% endif %}
 </section>
-

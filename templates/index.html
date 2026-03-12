@@ -3,37 +3,16 @@
 {% block body %}
 <main class="container">
   <header class="workspace-header">
-    <h1>cv Workspace</h1>
-    <p>Compose and manage professional resumes from reusable section data.</p>
-    <nav class="actions-row">
-      <button
-        type="button"
-        hx-get="/ui/resumes"
-        hx-target="#main-view"
-        hx-swap="innerHTML"
-      >
-        Resume List
-      </button>
-      <button
-        type="button"
-        class="secondary"
-        hx-get="/ui/resume/new"
-        hx-target="#main-view"
-        hx-swap="innerHTML"
-      >
-        Create Resume
-      </button>
-      <button
-        type="button"
-        class="secondary outline"
-        hx-get="/ui/directory"
-        hx-target="#main-view"
-        hx-swap="innerHTML"
-      >
-        Directory
-      </button>
-      <a href="/document" role="button" class="contrast outline">Document View</a>
-    </nav>
+    <div class="workspace-header-main">
+      <div>
+        <h1>cv Workspace</h1>
+        <p>Compose and manage professional resumes from reusable section data.</p>
+      </div>
+      <nav class="workspace-nav">
+        <a href="/ui/resumes" class="workspace-nav-link" hx-get="/ui/resumes" hx-target="#main-view" hx-swap="innerHTML">Resume List</a>
+        <a href="/ui/directory" class="workspace-nav-link" hx-get="/ui/directory" hx-target="#main-view" hx-swap="innerHTML">Directory</a>
+      </nav>
+    </div>
   </header>
   <section
     id="main-view"

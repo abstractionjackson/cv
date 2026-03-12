@@ -15,11 +15,12 @@
   - Experience
 - Reusable highlight bullets that can be attached to experiences
 - Resume export endpoint validated using JSON Schema
+- Styled HTML/PDF document rendering for saved resumes
 - Browser UI with:
   - Resume list view
   - Dynamic create-resume composer
   - Reuse of existing contact, education, experience, and highlight data
-  - Placeholder document page for upcoming formatted/PDF rendering flow
+  - Document page describing the formatted/PDF rendering flow
 
 ## Quickstart
 
@@ -59,6 +60,8 @@ http://127.0.0.1:8000/docs
 - `PUT /resumes/{resume_id}` replace a resume
 - `DELETE /resumes/{resume_id}` delete a resume
 - `GET /resumes/{resume_id}/export` get schema-validated JSON export
+- `GET /resumes/{resume_id}/document` get the styled HTML document for a resume
+- `GET /resumes/{resume_id}/pdf` render a resume as PDF
 - `GET /schemas/resume-export` get the JSON schema used for exports
 
 ## Web UI Routes
@@ -68,6 +71,21 @@ http://127.0.0.1:8000/docs
 - `GET /ui/resume/new` HTMX partial for dynamic resume composer
 - `POST /ui/resumes` HTMX form submit for creating a resume
 - `GET /document` placeholder for future formatted/PDF document rendering
+
+## PDF Rendering Dependencies
+
+The PDF renderer uses `WeasyPrint`, which converts HTML/CSS into PDF output. On macOS, install the
+native libraries it depends on with Homebrew:
+
+```bash
+brew install cairo pango harfbuzz fribidi glib
+```
+
+Then install the project dependencies in your virtual environment:
+
+```bash
+pip install -e ".[dev]"
+```
 
 ## Example: Create Resume
 
