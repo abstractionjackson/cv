@@ -1,0 +1,48 @@
+{% extends "layout.html" %}
+{% block title %}cv workspace{% endblock %}
+{% block body %}
+<main class="container">
+  <header class="workspace-header">
+    <h1>cv Workspace</h1>
+    <p>Compose and manage professional resumes from reusable section data.</p>
+    <nav class="actions-row">
+      <button
+        type="button"
+        hx-get="/ui/resumes"
+        hx-target="#main-view"
+        hx-swap="innerHTML"
+      >
+        Resume List
+      </button>
+      <button
+        type="button"
+        class="secondary"
+        hx-get="/ui/resume/new"
+        hx-target="#main-view"
+        hx-swap="innerHTML"
+      >
+        Create Resume
+      </button>
+      <button
+        type="button"
+        class="secondary outline"
+        hx-get="/ui/directory"
+        hx-target="#main-view"
+        hx-swap="innerHTML"
+      >
+        Directory
+      </button>
+      <a href="/document" role="button" class="contrast outline">Document View</a>
+    </nav>
+  </header>
+  <section
+    id="main-view"
+    hx-get="/ui/resumes"
+    hx-trigger="load"
+    hx-target="this"
+    hx-swap="innerHTML"
+  >
+    <article aria-busy="true">Loading resumes...</article>
+  </section>
+</main>
+{% endblock %}

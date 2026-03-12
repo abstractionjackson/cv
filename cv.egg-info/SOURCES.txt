@@ -7,6 +7,7 @@ app/main.py
 app/models.py
 app/resume_export.py
 app/schemas.py
+app/ui.py
 cv.egg-info/PKG-INFO
 cv.egg-info/SOURCES.txt
 cv.egg-info/dependency_links.txt

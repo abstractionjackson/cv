@@ -1,0 +1,255 @@
+<section data-role="directory">
+  <header class="section-header">
+    <div>
+      <h2>Directory</h2>
+      <p>Manage the shared contact and experience building blocks reused across resumes.</p>
+    </div>
+    <div class="actions-row">
+      <button
+        type="button"
+        class="secondary"
+        hx-get="/ui/resumes"
+        hx-target="#main-view"
+        hx-swap="innerHTML"
+      >
+        Back to Resumes
+      </button>
+      <button
+        type="button"
+        hx-get="/ui/resume/new"
+        hx-target="#main-view"
+        hx-swap="innerHTML"
+      >
+        Create Resume
+      </button>
+    </div>
+  </header>
+
+  {% if error_message %}
+  <article class="error-banner">
+    <strong>Action failed:</strong>
+    <p>{{ error_message }}</p>
+  </article>
+  {% endif %}
+
+  {% if status_message %}
+  <article class="status-banner">
+    <p>{{ status_message }}</p>
+  </article>
+  {% endif %}
+
+  <h3 class="directory-subheading">Contact Directory</h3>
+  <div class="directory-grid">
+    {% for section in contact_sections %}
+    <details class="contact-panel">
+      <summary class="contact-panel-summary">
+        <div>
+          <h4>{{ section.title }}</h4>
+          <p>{{ section.description }}</p>
+        </div>
+        <div class="contact-summary-meta">
+          <span class="contact-summary-pill">{{ section.entries|length }} saved</span>
+          <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+        </div>
+      </summary>
+      <div class="contact-panel-body">
+        <div class="contact-panel-controls">
+          <button
+            type="button"
+            class="secondary outline icon-button directory-modal-btn"
+            aria-label="Add {{ section.single_label }}"
+            title="Add {{ section.single_label }}"
+            data-title="Add {{ section.single_label|title }}"
+            data-label="{{ section.single_label|title }}"
+            data-placeholder="New {{ section.single_label }}"
+            data-url="/ui/contacts/{{ section.key }}/create"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">add</span>
+          </button>
+        </div>
+        {% if section.entries %}
+        <div class="contact-table-wrapper">
+          <table class="contact-table">
+            <thead>
+              <tr>
+                <th scope="col">Value</th>
+                <th scope="col">{{ section.count_label }}</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in section.entries %}
+              <tr
+                data-entry-id="{{ item.id }}"
+                data-category="{{ section.key }}"
+                data-label="{{ section.single_label|title }}"
+                data-value="{{ item.value|e }}"
+              >
+                <td><strong>{{ item.value }}</strong></td>
+                <td class="contact-count">{{ item.count }}</td>
+                <td class="contact-row-actions">
+                  <button
+                    type="button"
+                    class="secondary outline directory-modal-btn"
+                    data-title="Edit {{ section.single_label|title }}"
+                    data-label="{{ section.single_label|title }}"
+                    data-placeholder="{{ section.single_label|title }}"
+                    data-url="/ui/contacts/{{ section.key }}/{{ item.id }}/update"
+                    data-current-value="{{ item.value|e }}"
+                  >
+                    Edit
+                  </button>
+                  <form
+                    hx-post="/ui/contacts/{{ section.key }}/{{ item.id }}/delete"
+                    hx-target="#main-view"
+                    hx-swap="innerHTML"
+                    hx-confirm="Remove this {{ section.single_label }}?"
+                  >
+                    <button
+                      type="submit"
+                      class="ghost danger icon-button"
+                      aria-label="Delete {{ section.single_label }}"
+                      title="Delete {{ section.single_label }}"
+                      {% if item.count > 0 %}disabled{% endif %}
+                    >
+                      <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                    </button>
+                  </form>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <p class="contact-empty">No {{ section.single_label }}s yet.</p>
+        {% endif %}
+      </div>
+    </details>
+    {% endfor %}
+  </div>
+
+  <h3 class="directory-subheading">Experience Directory</h3>
+  <div class="directory-grid">
+    {% for section in experience_sections %}
+    <details class="contact-panel">
+      <summary class="contact-panel-summary">
+        <div>
+          <h4>{{ section.title }}</h4>
+          <p>{{ section.description }}</p>
+        </div>
+        <div class="contact-summary-meta">
+          <span class="contact-summary-pill">{{ section.entries|length }} saved</span>
+          <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+        </div>
+      </summary>
+      <div class="contact-panel-body">
+        <div class="contact-panel-controls">
+          {% if section.allow_add %}
+          <button
+            type="button"
+            class="secondary outline icon-button directory-modal-btn"
+            aria-label="Add {{ section.single_label }}"
+            title="Add {{ section.single_label }}"
+            data-title="Add {{ section.single_label|title }}"
+            data-label="{{ section.single_label|title }}"
+            data-placeholder="New {{ section.single_label }}"
+            data-url="/ui/directory/experience/{{ section.key }}/create"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">add</span>
+          </button>
+          {% else %}
+          <span class="directory-hint">Select an entry below to rename.</span>
+          {% endif %}
+        </div>
+        {% if section.entries %}
+        <div class="contact-table-wrapper">
+          <table class="contact-table">
+            <thead>
+              <tr>
+                <th scope="col">Value</th>
+                <th scope="col">{{ section.count_label }}</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in section.entries %}
+              <tr
+                data-entry-value="{{ item.value|e }}"
+                data-section-key="{{ section.key }}"
+              >
+                <td><strong>{{ item.value }}</strong></td>
+                <td class="contact-count">{{ item.count }}</td>
+                <td class="contact-row-actions">
+                  {% if section.key in ["job_titles", "employers"] %}
+                  <button
+                    type="button"
+                    class="secondary outline directory-modal-btn"
+                    data-title="Rename {{ section.single_label|title }}"
+                    data-label="{{ section.single_label|title }}"
+                    data-placeholder="{{ section.single_label|title }}"
+                    data-original-value="{{ item.value|e }}"
+                    data-current-value="{{ item.value|e }}"
+                    data-url="/ui/directory/experience/{{ section.key }}/update"
+                  >
+                    Edit
+                  </button>
+                  {% else %}
+                  <button
+                    type="button"
+                    class="secondary outline directory-modal-btn"
+                    data-title="Edit {{ section.single_label|title }}"
+                    data-label="{{ section.single_label|title }}"
+                    data-placeholder="{{ section.single_label|title }}"
+                    data-current-value="{{ item.value|e }}"
+                    data-url="/ui/directory/experience/{{ section.key }}/{{ item.id }}/update"
+                  >
+                    Edit
+                  </button>
+                  <form
+                    hx-post="/ui/directory/experience/{{ section.key }}/{{ item.id }}/delete"
+                    hx-target="#main-view"
+                    hx-swap="innerHTML"
+                    hx-confirm="Remove this {{ section.single_label }}?"
+                  >
+                    <button
+                      type="submit"
+                      class="ghost danger icon-button"
+                      aria-label="Delete {{ section.single_label }}"
+                      title="Delete {{ section.single_label }}"
+                      {% if item.count > 0 %}disabled{% endif %}
+                    >
+                      <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                    </button>
+                  </form>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <p class="contact-empty">No {{ section.single_label }}s yet.</p>
+        {% endif %}
+      </div>
+    </details>
+    {% endfor %}
+  </div>
+
+  <dialog data-role="contact-admin-modal">
+    <article class="contact-modal-content">
+      <header class="entry-header">
+        <h4 data-role="contact-admin-title">Manage value</h4>
+      </header>
+      <label>
+        <span data-role="contact-admin-label">Value</span>
+        <input type="text" data-role="contact-admin-input" />
+      </label>
+      <footer class="actions-row">
+        <button type="button" class="secondary" data-action="contact-admin-cancel">Cancel</button>
+        <button type="button" data-action="contact-admin-save">Save</button>
+      </footer>
+    </article>
+  </dialog>
+</section>

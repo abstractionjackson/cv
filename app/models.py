@@ -7,17 +7,51 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
 
 
+class ContactName(Base):
+    __tablename__ = "contact_names"
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    value: Mapped[str] = mapped_column(String(150), unique=True, nullable=False)
+    resumes: Mapped[list["Resume"]] = relationship(back_populates="contact_name")
+
+
+class ContactEmail(Base):
+    __tablename__ = "contact_emails"
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    value: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    resumes: Mapped[list["Resume"]] = relationship(back_populates="contact_email")
+
+
+class ContactPhone(Base):
+    __tablename__ = "contact_phones"
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    value: Mapped[str] = mapped_column(String(50), unique=True, nullable=True)
+    resumes: Mapped[list["Resume"]] = relationship(back_populates="contact_phone")
+
+
+class ContactLocation(Base):
+    __tablename__ = "contact_locations"
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    value: Mapped[str] = mapped_column(String(120), unique=True, nullable=True)
+    resumes: Mapped[list["Resume"]] = relationship(back_populates="contact_location")
+
+
+class ContactWebsite(Base):
+    __tablename__ = "contact_websites"
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    value: Mapped[str] = mapped_column(String(255), unique=True, nullable=True)
+    resumes: Mapped[list["Resume"]] = relationship(back_populates="contact_website")
+
+
 class Resume(Base):
     __tablename__ = "resumes"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
-    contact_name: Mapped[str] = mapped_column(String(150), nullable=False)
-    contact_email: Mapped[str] = mapped_column(String(255), nullable=False)
-    contact_phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
-    contact_location: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
-    contact_linkedin: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    contact_website: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    contact_name_id: Mapped[int] = mapped_column(ForeignKey("contact_names.id"), nullable=False)
+    contact_email_id: Mapped[int] = mapped_column(ForeignKey("contact_emails.id"), nullable=False)
+    contact_phone_id: Mapped[Optional[int]] = mapped_column(ForeignKey("contact_phones.id"), nullable=True)
+    contact_location_id: Mapped[Optional[int]] = mapped_column(ForeignKey("contact_locations.id"), nullable=True)
+    contact_website_id: Mapped[Optional[int]] = mapped_column(ForeignKey("contact_websites.id"), nullable=True)
     summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -32,6 +66,11 @@ class Resume(Base):
     experiences: Mapped[list["Experience"]] = relationship(
         back_populates="resume", cascade="all, delete-orphan", order_by="Experience.display_order"
     )
+    contact_name: Mapped["ContactName"] = relationship(back_populates="resumes")
+    contact_email: Mapped["ContactEmail"] = relationship(back_populates="resumes")
+    contact_phone: Mapped[Optional["ContactPhone"]] = relationship(back_populates="resumes")
+    contact_location: Mapped[Optional["ContactLocation"]] = relationship(back_populates="resumes")
+    contact_website: Mapped[Optional["ContactWebsite"]] = relationship(back_populates="resumes")
 
 
 class Education(Base):
@@ -98,4 +137,3 @@ class ExperienceHighlight(Base):
 
     experience: Mapped["Experience"] = relationship(back_populates="highlight_links")
     highlight: Mapped["Highlight"] = relationship(back_populates="experience_links")
-

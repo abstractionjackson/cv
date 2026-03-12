@@ -1,15 +1,19 @@
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Response, status
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
 from app import crud, models, resume_export, schemas
 from app.database import Base, engine, get_db
+from app.ui import router as ui_router
+from app.migrations import run_contact_info_migration
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
+    run_contact_info_migration(engine)
     yield
 
 
@@ -19,6 +23,8 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+app.mount("/static", StaticFiles(directory="static"), name="static")
+app.include_router(ui_router)
 
 
 @app.get("/health")

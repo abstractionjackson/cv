@@ -1,0 +1,320 @@
+:root {
+  --pico-font-size: 94%;
+}
+
+main.container {
+  max-width: 1200px;
+  padding-bottom: 4rem;
+}
+
+.workspace-header {
+  margin: 2rem 0;
+}
+
+.actions-row {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+  gap: 1rem;
+}
+
+.resume-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.resume-card {
+  height: 100%;
+}
+
+article footer.card-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.card-actions-start {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.entry-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.inline-actions {
+  display: flex;
+  align-items: end;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.entry-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 1rem;
+}
+
+.entry-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.entry-card {
+  margin: 0;
+}
+
+.entry-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.error-banner {
+  border: 1px solid var(--pico-del-color);
+  background: color-mix(in srgb, var(--pico-del-color) 12%, transparent);
+}
+
+.status-banner {
+  border: 1px solid var(--pico-ins-color);
+  background: color-mix(in srgb, var(--pico-ins-color) 12%, transparent);
+}
+
+.directory-subheading {
+  margin-top: 2rem;
+}
+
+.directory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 1rem;
+}
+
+.contact-directory-grid {
+  display: contents;
+}
+
+.contact-panel {
+  padding: 0 1rem 1rem;
+  border: 1px solid var(--pico-border-color);
+  border-radius: var(--pico-border-radius);
+}
+
+.contact-panel summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 0.75rem 0;
+}
+
+.contact-panel summary::-webkit-details-marker {
+  display: none;
+}
+
+.contact-panel summary h3 {
+  margin: 0;
+}
+
+.contact-panel summary p {
+  margin: 0.25rem 0 0;
+  color: var(--pico-muted-color, var(--pico-secondary));
+  font-size: 0.9rem;
+}
+
+.contact-panel-body {
+  border-top: 1px solid var(--pico-border-color);
+  padding-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.contact-panel-controls {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.contact-summary-pill {
+  background: color-mix(in srgb, var(--pico-primary) 12%, transparent);
+  color: var(--pico-primary);
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+}
+
+.contact-summary-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.contact-panel:not([open]) .contact-summary-meta .material-symbols-outlined {
+  transform: rotate(0deg);
+}
+
+.contact-panel[open] .contact-summary-meta .material-symbols-outlined {
+  transform: rotate(180deg);
+}
+
+.contact-table-wrapper {
+  overflow-x: auto;
+}
+
+.contact-table {
+  width: 100%;
+}
+
+.contact-table th,
+.contact-table td {
+  vertical-align: middle;
+}
+
+.contact-count {
+  width: 5rem;
+  text-align: center;
+}
+
+.contact-row-actions {
+  display: inline-flex;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.contact-row-actions form {
+  display: inline-flex;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.contact-row-actions button {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.85rem;
+  min-width: auto;
+  line-height: 1.2;
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  min-width: auto;
+}
+
+.icon-button .material-symbols-outlined {
+  font-size: 1.1rem;
+}
+
+.directory-hint {
+  font-size: 0.9rem;
+  color: var(--pico-muted-color, var(--pico-secondary));
+}
+
+.contact-empty {
+  font-style: italic;
+}
+
+@media (max-width: 900px) {
+  .resume-grid,
+  .entry-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Resume form: contact read-only card */
+.contact-readonly-card {
+  padding: 0.75rem 1rem;
+  background: var(--pico-card-background-color);
+  border: 1px solid var(--pico-border-color);
+  border-radius: var(--pico-border-radius);
+}
+
+.contact-display-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 0.4rem 1rem;
+}
+
+.contact-display-item {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contact-icon {
+  font-size: 1rem;
+  color: var(--pico-muted-color, var(--pico-secondary));
+  flex-shrink: 0;
+}
+
+.contact-edit-actions {
+  margin-top: 0.75rem;
+}
+
+/* Resume form: entry read-only view */
+.entry-readonly-view {
+  padding: 0.5rem 0;
+}
+
+.entry-summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.entry-summary-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.entry-summary-title {
+  font-size: 1rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.entry-summary-subtitle {
+  font-size: 0.875rem;
+  color: var(--pico-muted-color, var(--pico-secondary));
+}
+
+.entry-summary-sep {
+  color: var(--pico-muted-color, var(--pico-secondary));
+}
+
+.entry-summary-actions {
+  display: inline-flex;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.entry-edit-actions {
+  margin-top: 0.5rem;
+}

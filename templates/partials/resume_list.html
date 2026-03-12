@@ -1,0 +1,106 @@
+<section>
+  <header class="section-header">
+    <h2>Resumes</h2>
+    <button
+      type="button"
+      class="secondary"
+      hx-get="/ui/resume/new"
+      hx-target="#main-view"
+      hx-swap="innerHTML"
+    >
+      Create Resume
+    </button>
+  </header>
+
+  {% if resumes %}
+  <div class="resume-grid">
+    {% for resume in resumes %}
+    <article class="resume-card">
+      <header>
+        <h3>{{ resume.title }}</h3>
+      </header>
+
+      <details>
+        <summary>Contact</summary>
+        <p>
+          <strong>{{ resume.contact_info.name }}</strong>
+          <br />
+          {{ resume.contact_info.email }}
+          {% if resume.contact_info.phone %}<br />{{ resume.contact_info.phone }}{% endif %}
+          {% if resume.contact_info.location %}<br />{{ resume.contact_info.location }}{% endif %}
+          {% if resume.contact_info.website %}<br />{{ resume.contact_info.website }}{% endif %}
+        </p>
+      </details>
+
+      <details>
+        <summary>Experience ({{ resume.experiences|length }})</summary>
+        <ul>
+          {% for experience in resume.experiences %}
+          <li>
+            <strong>{{ experience.job_title }}</strong> at {{ experience.employer }}
+            {% if experience.highlights %}
+            <ul>
+              {% for highlight in experience.highlights %}
+              <li>{{ highlight.text }}</li>
+              {% endfor %}
+            </ul>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </details>
+
+      <details>
+        <summary>Education ({{ resume.education|length }})</summary>
+        <ul>
+          {% for edu in resume.education %}
+          <li>
+            <strong>{{ edu.school }}</strong>
+            {% if edu.degree %} — {{ edu.degree }}{% endif %}
+            {% if edu.field_of_study %}, {{ edu.field_of_study }}{% endif %}
+            {% if edu.start_date or edu.end_date %}
+            <br /><small>{{ edu.start_date or '' }}{% if edu.start_date and edu.end_date %} – {% endif %}{{ edu.end_date or '' }}</small>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </details>
+
+      <footer class="card-actions">
+        <div class="card-actions-start">
+          <button
+            type="button"
+            class="secondary"
+            hx-get="/ui/resume/{{ resume.id }}/edit"
+            hx-target="#main-view"
+            hx-swap="innerHTML"
+          >Edit</button>
+          <button
+            type="button"
+            class="danger"
+            hx-post="/ui/resume/{{ resume.id }}/delete"
+            hx-target="#main-view"
+            hx-swap="innerHTML"
+            hx-confirm="Are you sure you want to delete this resume?"
+          >Delete</button>
+        </div>
+        <a href="/resumes/{{ resume.id }}/export" target="_blank">JSON Export</a>
+      </footer>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <article>
+    <p>No resumes yet. Start by creating your first resume.</p>
+    <button
+      type="button"
+      hx-get="/ui/resume/new"
+      hx-target="#main-view"
+      hx-swap="innerHTML"
+    >
+      Create Resume
+    </button>
+  </article>
+  {% endif %}
+</section>
+

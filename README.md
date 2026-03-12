@@ -1,6 +1,10 @@
 # cv
 
-`cv` is a FastAPI backend for managing professional resumes. It stores data in SQLite and supports JSON export that is validated against JSON Schema.
+`cv` is a FastAPI application for managing professional resumes. It includes:
+
+- A JSON API with SQLite persistence
+- A desktop-focused web client (single-page experience) built with templates, HTMX, Web Components, and Pico CSS
+- JSON export validated against JSON Schema
 
 ## Features
 
@@ -11,6 +15,11 @@
   - Experience
 - Reusable highlight bullets that can be attached to experiences
 - Resume export endpoint validated using JSON Schema
+- Browser UI with:
+  - Resume list view
+  - Dynamic create-resume composer
+  - Reuse of existing contact, education, experience, and highlight data
+  - Placeholder document page for upcoming formatted/PDF rendering flow
 
 ## Quickstart
 
@@ -28,7 +37,13 @@ pip install -e ".[dev]"
 uvicorn app.main:app --reload
 ```
 
-3. Open docs:
+3. Open the web client:
+
+```text
+http://127.0.0.1:8000/
+```
+
+4. API docs:
 
 ```text
 http://127.0.0.1:8000/docs
@@ -45,6 +60,14 @@ http://127.0.0.1:8000/docs
 - `DELETE /resumes/{resume_id}` delete a resume
 - `GET /resumes/{resume_id}/export` get schema-validated JSON export
 - `GET /schemas/resume-export` get the JSON schema used for exports
+
+## Web UI Routes
+
+- `GET /` main SPA shell (resume list + create workflow)
+- `GET /ui/resumes` HTMX partial for resume list
+- `GET /ui/resume/new` HTMX partial for dynamic resume composer
+- `POST /ui/resumes` HTMX form submit for creating a resume
+- `GET /document` placeholder for future formatted/PDF document rendering
 
 ## Example: Create Resume
 
@@ -73,4 +96,3 @@ curl -X POST http://127.0.0.1:8000/resumes \
     ]
   }'
 ```
-

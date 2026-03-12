@@ -1,10 +1,12 @@
+import json
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
+from app import models
 from app.database import Base, get_db
 from app.main import app
 
@@ -33,9 +35,12 @@ def client(tmp_path: Path) -> TestClient:
             db.close()
 
     app.dependency_overrides[get_db] = override_get_db
+    app.state._testing_session_local = testing_session_local
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+    if hasattr(app.state, "_testing_session_local"):
+        delattr(app.state, "_testing_session_local")
     Base.metadata.drop_all(bind=engine)
 
 
@@ -51,7 +56,6 @@ def test_create_resume_and_export(client: TestClient) -> None:
             "email": "jordan@example.com",
             "phone": "555-0100",
             "location": "Remote",
-            "linkedin": "https://linkedin.com/in/jordan",
             "website": "https://jordancandidate.dev",
         },
         "summary": "Backend-focused engineer with API and data modeling expertise.",
@@ -115,3 +119,257 @@ def test_create_resume_with_unknown_highlight_returns_400(client: TestClient) ->
     assert response.status_code == 400
     assert "does not exist" in response.json()["detail"]
 
+
+def test_ui_home_and_document_pages_render(client: TestClient) -> None:
+    home = client.get("/")
+    assert home.status_code == 200
+    assert "cv Workspace" in home.text
+
+    document = client.get("/document")
+    assert document.status_code == 200
+    assert "Document View" in document.text
+
+
+def test_ui_resume_form_submission_creates_resume(client: TestClient) -> None:
+    payload = {
+        "title": "UI Resume",
+        "contact_info": {
+            "name": "UI User",
+            "email": "ui@example.com",
+            "phone": "",
+            "location": "Remote",
+            "website": "",
+        },
+        "summary": "Created from htmx form payload.",
+        "education": [
+            {
+                "school": "Web University",
+                "degree": "B.S. UI Engineering",
+                "field_of_study": "Frontend Systems",
+                "start_date": "2016",
+                "end_date": "2020",
+                "location": "Remote",
+                "details": "",
+            }
+        ],
+        "experiences": [
+            {
+                "job_title": "Frontend Engineer",
+                "employer": "Browser Co",
+                "location": "Remote",
+                "start_date": "2021-01",
+                "end_date": "",
+                "is_current": True,
+                "description": "Built component systems.",
+                "highlights": [{"text": "Built reusable web components with htmx workflows."}],
+            }
+        ],
+    }
+
+    response = client.post("/ui/resumes", data={"payload": json.dumps(payload)})
+    assert response.status_code == 200
+    assert "UI Resume" in response.text
+
+    resumes_response = client.get("/resumes")
+    assert resumes_response.status_code == 200
+    resumes = resumes_response.json()
+    assert any(item["title"] == "UI Resume" for item in resumes)
+
+    # Find resume id
+    resume_id = next(item["id"] for item in resumes if item["title"] == "UI Resume")
+
+    # Test edit UI route
+    edit_response = client.get(f"/ui/resume/{resume_id}/edit")
+    assert edit_response.status_code == 200
+    assert "UI Resume" in edit_response.text
+    assert "Save Resume" in edit_response.text
+
+    # Test delete UI route
+    delete_response = client.post(f"/ui/resume/{resume_id}/delete")
+    assert delete_response.status_code == 200
+    assert "UI Resume" not in delete_response.text
+    resumes_response_after = client.get("/resumes")
+    assert resumes_response_after.status_code == 200
+    assert not any(item["id"] == resume_id for item in resumes_response_after.json())
+
+
+def test_directory_dashboard_and_experience_crud(client: TestClient) -> None:
+    response = client.get("/ui/directory")
+    assert response.status_code == 200
+    assert "Directory" in response.text
+
+    create_response = client.post("/ui/contacts/names/create", data={"value": "Directory Name"})
+    assert create_response.status_code == 200
+    assert "Directory Name" in create_response.text
+
+    session_factory = app.state._testing_session_local
+    with session_factory() as db:
+        name_record = db.scalar(select(models.ContactName).where(models.ContactName.value == "Directory Name"))
+        assert name_record is not None
+        name_id = name_record.id
+
+    update_response = client.post(
+        f"/ui/contacts/names/{name_id}/update",
+        data={"value": "Directory Renamed"},
+    )
+    assert update_response.status_code == 200
+    assert "Directory Renamed" in update_response.text
+
+    delete_response = client.post(f"/ui/contacts/names/{name_id}/delete")
+    assert delete_response.status_code == 200
+    with session_factory() as db:
+        assert db.get(models.ContactName, name_id) is None
+
+    client.post("/ui/contacts/names/create", data={"value": "Locked Name"})
+    with session_factory() as db:
+        locked_record = db.scalar(select(models.ContactName).where(models.ContactName.value == "Locked Name"))
+        assert locked_record is not None
+        locked_id = locked_record.id
+
+    resume_payload = {
+        "title": "Directory Uses Locked Name",
+        "contact_info": {
+            "name": "Locked Name",
+            "email": "locked@example.com",
+            "phone": "",
+            "location": "",
+            "website": "",
+        },
+        "summary": None,
+        "education": [],
+        "experiences": [],
+    }
+    resume_create = client.post("/resumes", json=resume_payload)
+    assert resume_create.status_code == 201
+
+    locked_delete = client.post(f"/ui/contacts/names/{locked_id}/delete")
+    assert locked_delete.status_code == 400
+    assert "Cannot delete" in locked_delete.text
+
+    resume_payload_experience = {
+        "title": "Directory Experience Resume",
+        "contact_info": {
+            "name": "Dir Experience Name",
+            "email": "dir-exp@example.com",
+            "phone": "",
+            "location": "",
+            "website": "",
+        },
+        "summary": None,
+        "education": [],
+        "experiences": [
+            {
+                "job_title": "Founder and Lead Engineer",
+                "employer": "Golden Gate Software Solutions",
+                "description": "",
+                "highlights": [],
+            }
+        ],
+    }
+    experience_resume = client.post("/resumes", json=resume_payload_experience)
+    assert experience_resume.status_code == 201
+
+    job_title_original = "Founder and Lead Engineer"
+    job_title_new = "Principal Engineer"
+    rename_job_title = client.post(
+        "/ui/directory/experience/job_titles/update",
+        data={"original": job_title_original, "value": job_title_new},
+    )
+    assert rename_job_title.status_code == 200
+    with session_factory() as db:
+        assert db.scalar(select(models.Experience).where(models.Experience.job_title == job_title_new))
+    client.post(
+        "/ui/directory/experience/job_titles/update",
+        data={"original": job_title_new, "value": job_title_original},
+    )
+
+    employer_original = "Golden Gate Software Solutions"
+    employer_new = "Golden Gate Labs"
+    rename_employer = client.post(
+        "/ui/directory/experience/employers/update",
+        data={"original": employer_original, "value": employer_new},
+    )
+    assert rename_employer.status_code == 200
+    with session_factory() as db:
+        assert db.scalar(select(models.Experience).where(models.Experience.employer == employer_new))
+    client.post(
+        "/ui/directory/experience/employers/update",
+        data={"original": employer_new, "value": employer_original},
+    )
+
+    highlight_add = client.post(
+        "/ui/directory/experience/highlights/create",
+        data={"value": "Directory Highlight"},
+    )
+    assert highlight_add.status_code == 200
+    with session_factory() as db:
+        highlight = db.scalar(select(models.Highlight).where(models.Highlight.text == "Directory Highlight"))
+        assert highlight is not None
+        highlight_id = highlight.id
+
+    highlight_update = client.post(
+        f"/ui/directory/experience/highlights/{highlight_id}/update",
+        data={"value": "Directory Highlight Updated"},
+    )
+    assert highlight_update.status_code == 200
+    highlight_delete = client.post(f"/ui/directory/experience/highlights/{highlight_id}/delete")
+    assert highlight_delete.status_code == 200
+    with session_factory() as db:
+        assert db.get(models.Highlight, highlight_id) is None
+
+    locked_highlight_resp = client.post("/highlights", json={"text": "Locked Directory Highlight"})
+    locked_highlight_id = locked_highlight_resp.json()["id"]
+    resume_payload_with_highlight = {
+        "title": "Directory Highlight Resume",
+        "contact_info": {
+            "name": "Locked Name",
+            "email": "locked@example.com",
+            "phone": "",
+            "location": "",
+            "website": "",
+        },
+        "summary": None,
+        "education": [],
+        "experiences": [
+            {
+                "job_title": "Engineer",
+                "employer": "Company",
+                "highlights": [{"id": locked_highlight_id}],
+            }
+        ],
+    }
+    resume_with_highlight = client.post("/resumes", json=resume_payload_with_highlight)
+    assert resume_with_highlight.status_code == 201
+    locked_highlight_locked_delete = client.post(
+        f"/ui/directory/experience/highlights/{locked_highlight_id}/delete"
+    )
+    assert locked_highlight_locked_delete.status_code == 400
+
+
+def test_ui_create_resume_persists_new_contact_values(client: TestClient) -> None:
+    """Regression: new email/location/website entered via the contact modal must
+    be stored as directory records when the resume form is submitted."""
+    payload = {
+        "title": "Contact Persistence Test",
+        "contact_info": {
+            "name": "New Name Via Modal",
+            "email": "new-modal@example.com",
+            "phone": "555-9999",
+            "location": "New Location Via Modal",
+            "website": "https://new-website.example.com",
+        },
+        "summary": None,
+        "education": [],
+        "experiences": [],
+    }
+
+    response = client.post("/ui/resumes", data={"payload": json.dumps(payload)})
+    assert response.status_code == 200, response.text
+
+    session_factory = app.state._testing_session_local
+    with session_factory() as db:
+        assert db.scalar(select(models.ContactName).where(models.ContactName.value == "New Name Via Modal"))
+        assert db.scalar(select(models.ContactEmail).where(models.ContactEmail.value == "new-modal@example.com"))
+        assert db.scalar(select(models.ContactPhone).where(models.ContactPhone.value == "555-9999"))
+        assert db.scalar(select(models.ContactLocation).where(models.ContactLocation.value == "New Location Via Modal"))
+        assert db.scalar(select(models.ContactWebsite).where(models.ContactWebsite.value == "https://new-website.example.com"))

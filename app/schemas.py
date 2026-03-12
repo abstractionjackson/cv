@@ -9,7 +9,6 @@ class ContactInfo(BaseModel):
     email: str = Field(min_length=3, max_length=255)
     phone: Optional[str] = Field(default=None, max_length=50)
     location: Optional[str] = Field(default=None, max_length=120)
-    linkedin: Optional[str] = Field(default=None, max_length=255)
     website: Optional[str] = Field(default=None, max_length=255)
 
 
@@ -98,4 +97,3 @@ class ResumeRead(BaseModel):
 class ResumeExport(BaseModel):
     schema_version: Literal["1.0"] = "1.0"
     resume: ResumeRead
-

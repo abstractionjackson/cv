@@ -1,0 +1,171 @@
+<section>
+  <header class="section-header">
+    <h2>Create Resume</h2>
+  </header>
+
+  {% if error_message %}
+  <article class="error-banner">
+    <strong>Could not save resume:</strong>
+    <p>{{ error_message }}</p>
+  </article>
+  {% endif %}
+
+  <form id="resume-form" hx-post="{{ '/ui/resume/' ~ initial_resume['id'] ~ '/update' if initial_resume and initial_resume.get('id') else '/ui/resumes' }}" hx-target="#main-view" hx-swap="innerHTML">
+    <input type="hidden" name="payload" id="resume-payload" />
+    <resume-composer>
+      <script type="application/json" data-role="reusable-data">{{ reusable_data|tojson }}</script>
+      <script type="application/json" data-role="initial-resume">{{ initial_resume|tojson }}</script>
+
+      <label>
+        Resume Title
+        <input type="text" data-field="title" required />
+      </label>
+
+      <!-- Contact Info: edit form visible by default (new resume); hydrate() switches to readonly when editing -->
+      <article>
+        <header class="entry-header">
+          <h3>Contact Info</h3>
+          <button type="button" class="icon-button secondary outline" data-action="edit-contact" title="Edit contact info" hidden>
+            <span class="material-symbols-outlined">edit</span>
+          </button>
+        </header>
+
+        <!-- Read-only card (hidden until contact data is loaded) -->
+        <div data-role="contact-readonly" class="contact-readonly-card" hidden>
+          <div class="contact-display-grid">
+            <span class="contact-display-item">
+              <span class="material-symbols-outlined contact-icon">person</span>
+              <span data-contact-display="name">—</span>
+            </span>
+            <span class="contact-display-item">
+              <span class="material-symbols-outlined contact-icon">mail</span>
+              <span data-contact-display="email">—</span>
+            </span>
+            <span class="contact-display-item">
+              <span class="material-symbols-outlined contact-icon">phone</span>
+              <span data-contact-display="phone">—</span>
+            </span>
+            <span class="contact-display-item">
+              <span class="material-symbols-outlined contact-icon">location_on</span>
+              <span data-contact-display="location">—</span>
+            </span>
+            <span class="contact-display-item">
+              <span class="material-symbols-outlined contact-icon">link</span>
+              <span data-contact-display="website">—</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Edit form (visible by default for new resumes) -->
+        <div data-role="contact-edit">
+          <div class="entry-grid contact-grid">
+            <label>
+              Name
+              <select data-field="contact.name" data-contact-label="Name" data-role="contact-select" required>
+                <option value="">Select existing...</option>
+                {% for option in reusable_data.contact_names %}
+                <option value="{{ option.value }}">{{ option.value }}</option>
+                {% endfor %}
+                <option value="__create_contact__">Create new…</option>
+              </select>
+            </label>
+            <label>
+              Email
+              <select data-field="contact.email" data-contact-label="Email" data-role="contact-select" required>
+                <option value="">Select existing...</option>
+                {% for option in reusable_data.contact_emails %}
+                <option value="{{ option.value }}">{{ option.value }}</option>
+                {% endfor %}
+                <option value="__create_contact__">Create new…</option>
+              </select>
+            </label>
+            <label>
+              Phone
+              <select data-field="contact.phone" data-contact-label="Phone" data-role="contact-select">
+                <option value="">Select existing...</option>
+                {% for option in reusable_data.contact_phones %}
+                <option value="{{ option.value }}">{{ option.value }}</option>
+                {% endfor %}
+                <option value="__create_contact__">Create new…</option>
+              </select>
+            </label>
+            <label>
+              Location
+              <select data-field="contact.location" data-contact-label="Location" data-role="contact-select">
+                <option value="">Select existing...</option>
+                {% for option in reusable_data.contact_locations %}
+                <option value="{{ option.value }}">{{ option.value }}</option>
+                {% endfor %}
+                <option value="__create_contact__">Create new…</option>
+              </select>
+            </label>
+            <label>
+              Website
+              <select data-field="contact.website" data-contact-label="Website" data-role="contact-select">
+                <option value="">Select existing...</option>
+                {% for option in reusable_data.contact_websites %}
+                <option value="{{ option.value }}">{{ option.value }}</option>
+                {% endfor %}
+                <option value="__create_contact__">Create new…</option>
+              </select>
+            </label>
+          </div>
+          <footer class="actions-row contact-edit-actions">
+            <button type="button" class="secondary" data-action="save-contact">Done</button>
+          </footer>
+        </div>
+      </article>
+
+      <!-- Experience section (before Education) -->
+      <article>
+        <header class="entry-header">
+          <h3>Experience</h3>
+          <button type="button" class="icon-button contrast" data-action="add-experience" title="Add experience">
+            <span class="material-symbols-outlined">add</span>
+          </button>
+        </header>
+        <div data-role="experience-list" class="entry-list"></div>
+      </article>
+
+      <!-- Education section (last) -->
+      <article>
+        <header class="entry-header">
+          <h3>Education</h3>
+          <button type="button" class="icon-button contrast" data-action="add-education" title="Add education">
+            <span class="material-symbols-outlined">add</span>
+          </button>
+        </header>
+        <div data-role="education-list" class="entry-list"></div>
+      </article>
+
+      <dialog data-role="contact-modal">
+        <article class="contact-modal-content">
+          <header class="entry-header">
+            <h4 data-role="contact-modal-title">Create contact value</h4>
+          </header>
+          <label>
+            <span data-role="contact-modal-label">Value</span>
+            <input type="text" data-role="contact-modal-input" />
+          </label>
+          <footer class="actions-row">
+            <button type="button" class="secondary" data-action="contact-modal-cancel">Cancel</button>
+            <button type="button" data-action="contact-modal-save">Save</button>
+          </footer>
+        </article>
+      </dialog>
+    </resume-composer>
+
+    <footer class="actions-row">
+      <button type="submit">Save Resume</button>
+      <button
+        type="button"
+        class="secondary"
+        hx-get="/ui/resumes"
+        hx-target="#main-view"
+        hx-swap="innerHTML"
+      >
+        Cancel
+      </button>
+    </footer>
+  </form>
+</section>
