@@ -11,6 +11,19 @@ main.container {
   margin: 2rem 0;
 }
 
+.logo-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.workspace-logo {
+  max-height: 3rem;
+  width: auto;
+  object-fit: contain;
+  display: block;
+}
+
 .workspace-header-main {
   display: flex;
   justify-content: space-between;
@@ -335,6 +348,39 @@ article footer.card-actions {
 
 .contact-edit-actions {
   margin-top: 0.75rem;
+}
+
+.contact-website-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.website-collection {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.website-collection select {
+  width: 100%;
+}
+
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--pico-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.link-button:hover,
+.link-button:focus-visible {
+  text-decoration: none;
+  outline: none;
 }
 
 /* Resume form: entry read-only view */

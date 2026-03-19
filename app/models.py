@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -71,6 +71,26 @@ class Resume(Base):
     contact_phone: Mapped[Optional["ContactPhone"]] = relationship(back_populates="resumes")
     contact_location: Mapped[Optional["ContactLocation"]] = relationship(back_populates="resumes")
     contact_website: Mapped[Optional["ContactWebsite"]] = relationship(back_populates="resumes")
+    website_links: Mapped[list["ResumeWebsite"]] = relationship(
+        back_populates="resume",
+        cascade="all, delete-orphan",
+        order_by="ResumeWebsite.display_order",
+    )
+
+
+class ResumeWebsite(Base):
+    __tablename__ = "resume_websites"
+
+    resume_id: Mapped[int] = mapped_column(
+        ForeignKey("resumes.id", ondelete="CASCADE"), primary_key=True
+    )
+    website_id: Mapped[int] = mapped_column(
+        ForeignKey("contact_websites.id", ondelete="CASCADE"), primary_key=True
+    )
+    display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    resume: Mapped["Resume"] = relationship(back_populates="website_links")
+    website: Mapped["ContactWebsite"] = relationship()
 
 
 class Education(Base):
@@ -110,18 +130,11 @@ class Experience(Base):
         cascade="all, delete-orphan",
         order_by="ExperienceHighlight.display_order",
     )
-
-
-class Highlight(Base):
-    __tablename__ = "highlights"
-
-    id: Mapped[int] = mapped_column(primary_key=True, index=True)
-    text: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now()
+    highlights: Mapped[list["Highlight"]] = relationship(
+        back_populates="experience",
+        order_by="Highlight.created_at",
+        passive_deletes=True,
     )
-
-    experience_links: Mapped[list["ExperienceHighlight"]] = relationship(back_populates="highlight")
 
 
 class ExperienceHighlight(Base):
@@ -136,4 +149,25 @@ class ExperienceHighlight(Base):
     display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     experience: Mapped["Experience"] = relationship(back_populates="highlight_links")
-    highlight: Mapped["Highlight"] = relationship(back_populates="experience_links")
+    highlight: Mapped["Highlight"] = relationship(back_populates="highlight_links")
+
+
+class Highlight(Base):
+    __tablename__ = "highlights"
+    __table_args__ = (
+        UniqueConstraint("text", "experience_id", name="uq_highlights_text_experience"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    experience_id: Mapped[int] = mapped_column(
+        ForeignKey("experiences.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    experience: Mapped["Experience"] = relationship(back_populates="highlights")
+    highlight_links: Mapped[list["ExperienceHighlight"]] = relationship(
+        back_populates="highlight"
+    )

@@ -59,6 +59,7 @@ http://127.0.0.1:8000/docs
 - `GET /resumes/{resume_id}` fetch a resume
 - `PUT /resumes/{resume_id}` replace a resume
 - `DELETE /resumes/{resume_id}` delete a resume
+- `POST /summaries/generate` generate a resume summary from the current draft resume payload
 - `GET /resumes/{resume_id}/export` get schema-validated JSON export
 - `GET /resumes/{resume_id}/document` get the styled HTML document for a resume
 - `GET /resumes/{resume_id}/pdf` render a resume as PDF
@@ -86,6 +87,25 @@ Then install the project dependencies in your virtual environment:
 ```bash
 pip install -e ".[dev]"
 ```
+
+## AI Summary Generation
+
+The resume composer supports AI-generated summaries. The frontend sends the current draft resume payload to
+`POST /summaries/generate`, the backend summarizes the experience section, and the returned text is saved into
+`Resume.summary` when the user submits the full resume form.
+
+For local development, this feature is Ollama-first. Start Ollama, then pull a lighter model such as `gemma3:4b`:
+
+```bash
+ollama serve
+ollama pull gemma
+```
+
+Configuration is controlled with environment variables:
+
+- `CV_SUMMARY_PROVIDER` defaults to `ollama`
+- `CV_OLLAMA_URL` defaults to `http://127.0.0.1:11434`
+- `CV_OLLAMA_MODEL` defaults to `gemma`
 
 ## Example: Create Resume
 

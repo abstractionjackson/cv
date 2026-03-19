@@ -364,26 +364,40 @@ def delete_highlight_value(db: Session, highlight_id: int) -> None:
     highlight = db.get(models.Highlight, highlight_id)
     if highlight is None:
         raise ValueError("Highlight not found.")
-    usage = db.scalar(
+    
+    # Check usage in experience_highlights (join table) and highlights.experience_id FK
+    from_experience_table = db.scalar(
         select(func.count())
         .select_from(models.ExperienceHighlight)
         .where(models.ExperienceHighlight.highlight_id == highlight_id)
     )
-    if usage and usage > 0:
-        raise ValueError("Cannot delete a highlight that is used by experiences.")
+    
+    if from_experience_table:
+        raise ValueError(f"Cannot delete highlight that is used by an experience.")
+    
     db.delete(highlight)
     db.commit()
 
 
-def create_highlight(db: Session, payload: schemas.HighlightCreate) -> models.Highlight:
+def create_highlight(
+    db: Session, payload: schemas.HighlightCreate, experience_id: Optional[int] = None
+) -> models.Highlight:
     text = payload.text.strip()
     if not text:
         raise ValueError("Highlight text is required.")
-    existing = db.scalar(select(models.Highlight).where(models.Highlight.text == text))
+    if experience_id is None:
+        raise ValueError("Experience ID is required to create a highlight.")
+
+    existing = db.scalar(
+        select(models.Highlight).where(
+            models.Highlight.text == text,
+            models.Highlight.experience_id == experience_id,
+        )
+    )
     if existing:
         return existing
 
-    highlight = models.Highlight(text=text)
+    highlight = models.Highlight(text=text, experience_id=experience_id)
     db.add(highlight)
     db.commit()
     db.refresh(highlight)
@@ -395,19 +409,26 @@ def list_highlights(db: Session) -> list[models.Highlight]:
     return list(db.scalars(stmt))
 
 
-def _resolve_highlight(db: Session, ref: schemas.HighlightRef) -> models.Highlight:
+def _resolve_highlight(
+    db: Session, ref: schemas.HighlightRef, experience_id: Optional[int] = None
+) -> models.Highlight:
     if ref.id is not None:
         highlight = db.get(models.Highlight, ref.id)
         if highlight is None:
             raise ValueError(f"Highlight {ref.id} does not exist.")
+        if experience_id is not None and highlight.experience_id != experience_id:
+            raise ValueError("Highlight belongs to a different experience.")
         return highlight
 
     text = (ref.text or "").strip()
-    existing = db.scalar(select(models.Highlight).where(models.Highlight.text == text))
+    stmt = select(models.Highlight).where(models.Highlight.text == text)
+    if experience_id is not None:
+        stmt = stmt.where(models.Highlight.experience_id == experience_id)
+    existing = db.scalar(stmt)
     if existing:
         return existing
 
-    highlight = models.Highlight(text=text)
+    highlight = models.Highlight(text=text, experience_id=experience_id)
     db.add(highlight)
     db.flush()
     return highlight
@@ -447,7 +468,7 @@ def _apply_resume_sections(db: Session, resume: models.Resume, payload: schemas.
         db.flush()
 
         for hl_index, highlight_ref in enumerate(experience.highlights):
-            highlight = _resolve_highlight(db, highlight_ref)
+            highlight = _resolve_highlight(db, highlight_ref, experience_id=experience_record.id)
             experience_record.highlight_links.append(
                 models.ExperienceHighlight(highlight=highlight, display_order=hl_index)
             )
@@ -590,7 +611,11 @@ def to_resume_read(resume: models.Resume) -> schemas.ResumeRead:
     experiences: list[schemas.ExperienceRead] = []
     for exp in sorted(resume.experiences, key=lambda item: item.display_order):
         highlights = [
-            schemas.HighlightRead(id=link.highlight.id, text=link.highlight.text)
+            schemas.HighlightRead(
+                id=link.highlight.id,
+                text=link.highlight.text,
+                experience_id=exp.id,
+            )
             for link in sorted(exp.highlight_links, key=lambda item: item.display_order)
         ]
         experiences.append(

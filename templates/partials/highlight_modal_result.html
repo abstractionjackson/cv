@@ -6,5 +6,6 @@
   data-status="success"
   data-highlight-id="{{ highlight.id }}"
   data-highlight-text="{{ highlight.text }}"
+  {% if highlight.experience_id is not none %}data-highlight-experience-id="{{ highlight.experience_id }}"{% endif %}
 ></div>
 {% endif %}

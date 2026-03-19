@@ -29,16 +29,21 @@ PDF_STYLESHEET = PROJECT_ROOT / "static" / "resume_pdf.css"
 def _template_context(payload: schemas.ResumeExport) -> dict[str, Any]:
     resume = payload.resume
     contact = resume.contact_info
+    website_items = (
+        contact.websites
+        if contact.websites
+        else ([contact.website] if contact.website else [])
+    )
     contact_items = [
         item
         for item in [
             contact.email,
             contact.phone,
             contact.location,
-            contact.website,
         ]
         if item
     ]
+    contact_items.extend(website_items)
     return {
         "resume": resume,
         "contact": contact,

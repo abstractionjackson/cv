@@ -5,6 +5,7 @@ pydantic<3.0.0,>=2.11.0
 jsonschema<5.0.0,>=4.23.0
 jinja2<4.0.0,>=3.1.5
 python-multipart<1.0.0,>=0.0.20
+weasyprint<69.0,>=66.0
 
 [dev]
 pytest<9.0.0,>=8.3.0

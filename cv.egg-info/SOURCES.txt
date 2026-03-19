@@ -4,9 +4,13 @@ app/__init__.py
 app/crud.py
 app/database.py
 app/main.py
+app/migrations.py
 app/models.py
+app/presentation.py
 app/resume_export.py
+app/resume_renderer.py
 app/schemas.py
+app/summary_generation.py
 app/ui.py
 cv.egg-info/PKG-INFO
 cv.egg-info/SOURCES.txt

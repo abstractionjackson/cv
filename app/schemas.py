@@ -10,10 +10,15 @@ class ContactInfo(BaseModel):
     phone: Optional[str] = Field(default=None, max_length=50)
     location: Optional[str] = Field(default=None, max_length=120)
     website: Optional[str] = Field(default=None, max_length=255)
+    websites: list[str] = Field(default_factory=list)
 
 
 class HighlightCreate(BaseModel):
     text: str = Field(min_length=1)
+    experience_id: Optional[int] = Field(
+        default=None,
+        description="ID of the experience to associate this highlight with (optional)",
+    )
 
 
 class HighlightRead(BaseModel):
@@ -21,6 +26,7 @@ class HighlightRead(BaseModel):
 
     id: int
     text: str
+    experience_id: Optional[int] = None
 
 
 class HighlightRef(BaseModel):
@@ -81,6 +87,14 @@ class ResumeWrite(BaseModel):
     summary: Optional[str] = None
     education: list[EducationBase] = Field(default_factory=list)
     experiences: list[ExperienceBase] = Field(default_factory=list)
+
+
+class SummaryGenerateRequest(BaseModel):
+    resume: ResumeWrite
+
+
+class SummaryGenerateResponse(BaseModel):
+    summary: str = Field(min_length=1)
 
 
 class ResumeRead(BaseModel):

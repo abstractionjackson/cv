@@ -3,16 +3,42 @@
     <h2>Create Resume</h2>
   </header>
 
-  {% if error_message %}
-  <article class="error-banner">
-    <strong>Could not save resume:</strong>
-    <p>{{ error_message }}</p>
-  </article>
-  {% endif %}
+  <form
+    class="resume-import-form"
+    hx-post="/ui/resumes/import"
+    hx-target="#main-view"
+    hx-swap="innerHTML"
+    enctype="multipart/form-data"
+    method="post"
+  >
+    <input
+      id="resume-import-input"
+      type="file"
+      name="resume_file"
+      accept=".json,application/json"
+      hidden
+      onchange="this.form.requestSubmit()"
+    />
+    <a
+      href="#"
+      class="resume-import-link"
+      onclick="event.preventDefault(); document.getElementById('resume-import-input').click();"
+    >
+      Import JSON
+    </a>
+  </form>
 
-  <form id="resume-form" hx-post="{{ '/ui/resume/' ~ initial_resume['id'] ~ '/update' if initial_resume and initial_resume.get('id') else '/ui/resumes' }}" hx-target="#main-view" hx-swap="innerHTML">
+  <form id="resume-form" hx-post="{{ '/ui/resume/' ~ initial_resume['id'] ~ '/update' if initial_resume and initial_resume.get('id') else '/ui/resumes' }}" hx-target="#main-view" hx-swap="innerHTML" novalidate>
     <input type="hidden" name="payload" id="resume-payload" />
     <resume-composer>
+      <article
+        class="error-banner"
+        data-role="resume-error-banner"
+        {% if not error_message %}hidden{% endif %}
+      >
+        <strong>Could not save resume:</strong>
+        <p data-role="resume-error-message">{% if error_message %}{{ error_message }}{% endif %}</p>
+      </article>
       <script type="application/json" data-role="reusable-data">{{ reusable_data|tojson }}</script>
       <script type="application/json" data-role="initial-resume">{{ initial_resume|tojson }}</script>
 
@@ -51,7 +77,7 @@
             </span>
             <span class="contact-display-item">
               <span class="material-symbols-outlined contact-icon">link</span>
-              <span data-contact-display="website">—</span>
+              <span data-contact-display="websites">—</span>
             </span>
           </div>
         </div>
@@ -99,20 +125,47 @@
                 <option value="__create_contact__">Create new…</option>
               </select>
             </label>
-            <label>
-              Website
-              <select data-field="contact.website" data-contact-label="Website" data-role="contact-select">
-                <option value="">Select existing...</option>
-                {% for option in reusable_data.contact_websites %}
-                <option value="{{ option.value }}">{{ option.value }}</option>
-                {% endfor %}
-                <option value="__create_contact__">Create new…</option>
-              </select>
-            </label>
+            <div class="contact-website-group">
+              <label>
+                Website
+                <select
+                  data-field="contact.website"
+                  data-contact-label="Website"
+                  data-role="contact-select"
+                  data-primary-website="true"
+                >
+                  <option value="">Select existing...</option>
+                  {% for option in reusable_data.contact_websites %}
+                  <option value="{{ option.value }}">{{ option.value }}</option>
+                  {% endfor %}
+                  <option value="__create_contact__">Create new…</option>
+                </select>
+              </label>
+              <div class="website-collection" data-role="website-list"></div>
+              <button type="button" class="link-button contact-website-add" data-action="add-contact-website">
+                + Add website
+              </button>
+            </div>
           </div>
           <footer class="actions-row contact-edit-actions">
             <button type="button" class="secondary" data-action="save-contact">Done</button>
           </footer>
+        </div>
+      </article>
+
+      <article>
+        <header class="entry-header">
+          <h3>Summary</h3>
+          <button type="button" class="icon-button secondary outline" data-action="open-summary-modal" data-role="add-summary-btn" title="Add summary">
+            <span class="material-symbols-outlined">add</span>
+          </button>
+          <button type="button" class="icon-button secondary outline" data-action="open-summary-modal" data-role="edit-summary-btn" title="Edit summary" hidden>
+            <span class="material-symbols-outlined">edit</span>
+          </button>
+        </header>
+        <textarea data-field="summary" hidden>{% if initial_resume %}{{ initial_resume.get('summary') or '' }}{% endif %}</textarea>
+        <div class="entry-readonly-view">
+          <p data-role="summary-display">{% if initial_resume and initial_resume.get('summary') %}{{ initial_resume.get('summary') }}{% else %}No summary added yet.{% endif %}</p>
         </div>
       </article>
 
@@ -171,6 +224,24 @@
         </article>
       </dialog>
       <div data-role="highlight-create-result" hidden></div>
+
+      <dialog data-role="summary-modal">
+        <article class="contact-modal-content">
+          <header class="entry-header">
+            <h4>Resume summary</h4>
+          </header>
+          <label>
+            Summary
+            <textarea data-role="summary-modal-input" rows="6"></textarea>
+          </label>
+          <div data-role="summary-modal-error" hidden></div>
+          <footer class="actions-row">
+            <button type="button" class="secondary" data-action="summary-modal-cancel">Cancel</button>
+            <button type="button" class="secondary outline" data-action="summary-modal-generate">Generate</button>
+            <button type="button" data-action="summary-modal-save">Save</button>
+          </footer>
+        </article>
+      </dialog>
     </resume-composer>
 
     <footer class="actions-row">

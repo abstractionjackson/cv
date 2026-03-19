@@ -1,16 +1,17 @@
 from __future__ import annotations
 
 import json
-from typing import Annotated, Any
+from typing import Annotated, Any, Optional
 
-from fastapi import APIRouter, Depends, Form, Request, status
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, status
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
+from jsonschema import ValidationError as JSONSchemaValidationError
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import crud, models, schemas
+from app import crud, models, resume_export, schemas
 from app.database import get_db
 from app.presentation import format_date_range, format_display_date
 
@@ -36,9 +37,16 @@ def _collect_reusable_sections(db: Session) -> dict[str, list[dict[str, Any]]]:
 
     educations: dict[tuple[str, str, str, str, str, str, str], dict[str, Any]] = {}
     experiences: dict[tuple[Any, ...], dict[str, Any]] = {}
-    highlights: dict[str, dict[str, Any]] = {
-        item.text: {"id": item.id, "text": item.text} for item in highlight_items
-    }
+    highlights: dict[str, dict[str, Any]] = {}
+    for item in highlight_items:
+        highlights.setdefault(
+            item.text,
+            {
+                "id": item.id,
+                "text": item.text,
+                "experience_id": item.experience_id,
+            },
+        )
 
     for resume in resumes:
         for education in resume.education:
@@ -95,6 +103,7 @@ def _collect_reusable_sections(db: Session) -> dict[str, list[dict[str, Any]]]:
                     {
                         "id": highlight.id,
                         "text": highlight.text,
+                        "experience_id": highlight.experience_id,
                     },
                 )
 
@@ -167,16 +176,88 @@ def ui_document(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request, "document.html", {})
 
 
-@router.get("/ui/resumes", response_class=HTMLResponse)
-def ui_resumes_list(request: Request, db: Session = Depends(get_db)) -> HTMLResponse:
+def _resume_list_response(
+    request: Request,
+    db: Session,
+    *,
+    error_message: str | None = None,
+    status_code: int = status.HTTP_200_OK,
+) -> HTMLResponse:
     resumes = [crud.to_resume_read(item) for item in crud.list_resumes(db)]
     return templates.TemplateResponse(
         request,
         "partials/resume_list.html",
         {
             "resumes": resumes,
+            "error_message": error_message,
         },
+        status_code=status_code,
     )
+
+
+def _resume_write_from_export(export_payload: schemas.ResumeExport) -> schemas.ResumeWrite:
+    resume = export_payload.resume
+    return schemas.ResumeWrite(
+        title=resume.title,
+        contact_info=resume.contact_info,
+        summary=resume.summary,
+        education=[
+            schemas.EducationBase(
+                school=education.school,
+                degree=education.degree,
+                field_of_study=education.field_of_study,
+                start_date=education.start_date,
+                end_date=education.end_date,
+                location=education.location,
+                details=education.details,
+            )
+            for education in resume.education
+        ],
+        experiences=[
+            schemas.ExperienceBase(
+                job_title=experience.job_title,
+                employer=experience.employer,
+                location=experience.location,
+                start_date=experience.start_date,
+                end_date=experience.end_date,
+                is_current=experience.is_current,
+                description=experience.description,
+                highlights=[
+                    schemas.HighlightRef(text=highlight.text)
+                    for highlight in experience.highlights
+                ],
+            )
+            for experience in resume.experiences
+        ],
+)
+
+
+@router.get("/ui/resumes", response_class=HTMLResponse)
+def ui_resumes_list(request: Request, db: Session = Depends(get_db)) -> HTMLResponse:
+    return _resume_list_response(request, db)
+
+
+@router.post("/ui/resumes/import", response_class=HTMLResponse)
+def ui_resume_import(
+    request: Request,
+    resume_file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    error_message: str | None = None
+    try:
+        payload = json.loads(resume_file.file.read())
+        export_payload = resume_export.validate_resume_export(payload)
+        resume_write = _resume_write_from_export(export_payload)
+        crud.create_resume(db, resume_write)
+    except json.JSONDecodeError:
+        error_message = "Uploaded file is not valid JSON."
+    except JSONSchemaValidationError as exc:
+        error_message = resume_export.validate_resume_export_error_message(exc)
+    except ValidationError as exc:
+        error_message = _validation_error_message(exc)
+    except ValueError as exc:
+        error_message = str(exc)
+    return _resume_list_response(request, db, error_message=error_message)
 
 
 @router.get("/ui/resume/new", response_class=HTMLResponse)
@@ -336,13 +417,14 @@ def ui_directory_employer_update(
 def ui_directory_highlight_create(
     request: Request,
     value: Annotated[str, Form(...)],
+    experience_id: Annotated[int | None, Form()] = None,
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     status_message: str | None = None
     error_message: str | None = None
     status_code = status.HTTP_200_OK
     try:
-        crud.create_highlight(db, schemas.HighlightCreate(text=value))
+        crud.create_highlight(db, schemas.HighlightCreate(text=value), experience_id=experience_id)
         status_message = "Highlight added."
     except ValueError as exc:
         error_message = str(exc)
@@ -415,10 +497,13 @@ def ui_directory_highlight_delete(
 def ui_resume_highlight_create(
     request: Request,
     value: Annotated[str, Form(...)],
+    experience_id: Annotated[int | None, Form()] = None,
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     try:
-        highlight = crud.create_highlight(db, schemas.HighlightCreate(text=value))
+        highlight = crud.create_highlight(
+            db, schemas.HighlightCreate(text=value), experience_id=experience_id
+        )
     except ValueError as exc:
         return _highlight_modal_response(
             request,
@@ -431,10 +516,10 @@ def ui_resume_highlight_create(
 def ui_resume_edit(request: Request, resume_id: int, db: Session = Depends(get_db)) -> HTMLResponse:
     resume = crud.get_resume(db, resume_id)
     if not resume:
-        return templates.TemplateResponse(
+        return _resume_list_response(
             request,
-            "partials/resume_list.html",
-            {"resumes": [crud.to_resume_read(item) for item in crud.list_resumes(db)], "error_message": "Resume not found."},
+            db,
+            error_message="Resume not found.",
             status_code=status.HTTP_404_NOT_FOUND,
         )
     reusable = _collect_reusable_sections(db)
@@ -456,19 +541,13 @@ def ui_resume_delete(request: Request, resume_id: int, db: Session = Depends(get
     try:
         crud.delete_resume(db, resume_id)
     except Exception as exc:
-        resumes = [crud.to_resume_read(item) for item in crud.list_resumes(db)]
-        return templates.TemplateResponse(
+        return _resume_list_response(
             request,
-            "partials/resume_list.html",
-            {"resumes": resumes, "error_message": f"Delete failed: {exc}"},
+            db,
+            error_message=f"Delete failed: {exc}",
             status_code=status.HTTP_400_BAD_REQUEST,
         )
-    resumes = [crud.to_resume_read(item) for item in crud.list_resumes(db)]
-    return templates.TemplateResponse(
-        request,
-        "partials/resume_list.html",
-        {"resumes": resumes},
-    )
+    return _resume_list_response(request, db)
 
 
 @router.post("/ui/resumes", response_class=HTMLResponse)
@@ -487,12 +566,7 @@ def ui_create_resume(
     except ValueError as exc:
         error_message = str(exc)
     else:
-        resumes = [crud.to_resume_read(item) for item in crud.list_resumes(db)]
-        response = templates.TemplateResponse(
-            request,
-            "partials/resume_list.html",
-            {"resumes": resumes},
-        )
+        response = _resume_list_response(request, db)
         response.headers["HX-Trigger"] = json.dumps({"resumeSaved": True})
         return response
 
@@ -526,12 +600,7 @@ def ui_update_resume(
     except ValueError as exc:
         error_message = str(exc)
     else:
-        resumes = [crud.to_resume_read(item) for item in crud.list_resumes(db)]
-        response = templates.TemplateResponse(
-            request,
-            "partials/resume_list.html",
-            {"resumes": resumes},
-        )
+        response = _resume_list_response(request, db)
         response.headers["HX-Trigger"] = json.dumps({"resumeUpdated": True})
         return response
 

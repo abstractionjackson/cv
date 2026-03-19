@@ -5,16 +5,18 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
-from app import crud, models, resume_export, resume_renderer, schemas
+from app import crud, models, resume_export, resume_renderer, schemas, summary_generation
 from app.database import Base, engine, get_db
 from app.ui import router as ui_router
-from app.migrations import run_contact_info_migration
+from app.migrations import run_contact_info_migration, run_highlights_experience_migration
+from typing import Optional
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
     run_contact_info_migration(engine)
+    run_highlights_experience_migration(engine)
     yield
 
 
@@ -34,9 +36,26 @@ def healthcheck() -> dict[str, str]:
 
 
 @app.post("/highlights", response_model=schemas.HighlightRead, status_code=status.HTTP_201_CREATED)
-def create_highlight(payload: schemas.HighlightCreate, db: Session = Depends(get_db)) -> models.Highlight:
+def create_highlight(
+    payload: schemas.HighlightCreate,
+    db: Session = Depends(get_db),
+    experience_id: Optional[int] = None,  # Override when associating with a specific experience
+) -> models.Highlight:
+    """
+    Create a new highlight, optionally tying it to an existing experience.
+    """
+    final_experience_id = experience_id if experience_id is not None else payload.experience_id
+    if final_experience_id is not None:
+        # Validate that the experience exists
+        from sqlalchemy import select
+
+        existing_experience = db.scalar(
+            select(models.Experience).where(models.Experience.id == final_experience_id)
+        )
+        if existing_experience is None:
+            raise ValueError(f"Experience with id {final_experience_id} does not exist.")
     try:
-        return crud.create_highlight(db, payload)
+        return crud.create_highlight(db, payload, experience_id=final_experience_id)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
@@ -44,6 +63,17 @@ def create_highlight(payload: schemas.HighlightCreate, db: Session = Depends(get
 @app.get("/highlights", response_model=list[schemas.HighlightRead])
 def list_highlights(db: Session = Depends(get_db)) -> list[models.Highlight]:
     return crud.list_highlights(db)
+
+
+@app.post("/summaries/generate", response_model=schemas.SummaryGenerateResponse)
+def generate_summary(payload: schemas.SummaryGenerateRequest) -> schemas.SummaryGenerateResponse:
+    try:
+        summary = summary_generation.generate_summary(payload.resume)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except summary_generation.SummaryGenerationError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    return schemas.SummaryGenerateResponse(summary=summary)
 
 
 @app.post("/resumes", response_model=schemas.ResumeRead, status_code=status.HTTP_201_CREATED)

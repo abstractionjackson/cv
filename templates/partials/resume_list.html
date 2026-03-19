@@ -14,6 +14,13 @@
     </button>
   </header>
 
+  {% if error_message %}
+  <article class="error-banner">
+    <strong>Could not import resume:</strong>
+    <p>{{ error_message }}</p>
+  </article>
+  {% endif %}
+
   {% if resumes %}
   <div class="resume-grid">
     {% for resume in resumes %}
@@ -30,7 +37,13 @@
           {{ resume.contact_info.email }}
           {% if resume.contact_info.phone %}<br />{{ resume.contact_info.phone }}{% endif %}
           {% if resume.contact_info.location %}<br />{{ resume.contact_info.location }}{% endif %}
-          {% if resume.contact_info.website %}<br />{{ resume.contact_info.website }}{% endif %}
+          {% if resume.contact_info.websites %}
+          {% for site in resume.contact_info.websites %}
+          <br /><a href="{{ site }}" target="_blank" rel="noreferrer noopener">{{ site }}</a>
+          {% endfor %}
+          {% elif resume.contact_info.website %}
+          <br /><a href="{{ resume.contact_info.website }}" target="_blank" rel="noreferrer noopener">{{ resume.contact_info.website }}</a>
+          {% endif %}
         </p>
       </details>
 
@@ -75,16 +88,17 @@
 
       <footer class="card-actions">
         <div class="card-actions-start">
-          <a
-            href="/resumes/{{ resume.id }}/pdf"
-            target="_blank"
-            role="button"
-            class="icon-button resume-card-action-button resume-card-action-link"
+          <button
+            type="button"
+            class="icon-button resume-card-action-button"
+            data-action="open-pdf"
+            data-pdf-url="/resumes/{{ resume.id }}/pdf"
             aria-label="Open PDF"
             title="Open PDF"
+            onclick="window.open(this.dataset.pdfUrl, '_blank')"
           >
             <span class="material-symbols-outlined">save</span>
-          </a>
+          </button>
           <button
             type="button"
             class="icon-button resume-card-action-button"

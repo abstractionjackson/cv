@@ -9,9 +9,6 @@
       <header class="resume-header">
         <div class="resume-header-main">
           <h1>{{ contact.name }}</h1>
-          {% if resume.summary %}
-          <p class="resume-summary">{{ resume.summary }}</p>
-          {% endif %}
         </div>
         {% if contact_items %}
         <ul class="contact-list">
@@ -21,6 +18,13 @@
         </ul>
         {% endif %}
       </header>
+
+      {% if resume.summary %}
+      <section class="resume-section">
+        <h2>Summary</h2>
+        <p class="resume-summary">{{ resume.summary }}</p>
+      </section>
+      {% endif %}
 
       {% if resume.experiences %}
       <section class="resume-section">

@@ -64,6 +64,26 @@ const formatDateRange = (startDate, endDate, isCurrent = false) => {
   return [start, end].filter(Boolean).join(" — ");
 };
 
+const DEFAULT_RESUME_VALIDATION_ERROR_MESSAGE = "Please review the form and try again.";
+
+const extractResumeErrorMessage = (html) => {
+  if (!html || typeof DOMParser === "undefined") {
+    return null;
+  }
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(html, "text/html");
+  const node = doc.querySelector('[data-role="resume-error-message"]');
+  const text = node?.textContent?.trim();
+  return text || null;
+};
+
+const findComposerForEvent = (event) => {
+  const searchForm = (node) => node?.closest ? node.closest("#resume-form") : null;
+  const candidateForm =
+    searchForm(event.target) ?? searchForm(event.detail?.target) ?? document.querySelector("#resume-form");
+  return candidateForm?.querySelector("resume-composer") ?? null;
+};
+
 const CONTACT_CREATE_VALUE = "__create_contact__";
 const CONTACT_COLLECTION_MAP = {
   "contact.name": "contact_names",
@@ -103,18 +123,43 @@ class ResumeComposer extends HTMLElement {
     this.highlightModalError = this.highlightModal?.querySelector('[data-role="highlight-modal-error"]') ?? null;
     this.highlightCreateResult = this.querySelector('[data-role="highlight-create-result"]');
     this.pendingHighlightEntry = null;
+    this.summaryInput = this.querySelector('[data-field="summary"]');
+    this.summaryDisplay = this.querySelector('[data-role="summary-display"]');
+    this.summaryModal = this.querySelector('[data-role="summary-modal"]');
+    this.summaryModalInput = this.summaryModal?.querySelector('[data-role="summary-modal-input"]') ?? null;
+    this.summaryModalError = this.summaryModal?.querySelector('[data-role="summary-modal-error"]') ?? null;
+    this.summaryGenerateButton = this.querySelector('[data-action="summary-modal-generate"]');
+    this.summarySaveButton = this.querySelector('[data-action="summary-modal-save"]');
+    this.errorBanner = this.querySelector('[data-role="resume-error-banner"]');
+    this.errorBannerMessage = this.querySelector('[data-role="resume-error-message"]');
+    // Add / Edit summary buttons (icon variations). Server renders the appropriate initial one; JS will toggle based on state.
+    this.addSummaryBtn = this.querySelector('[data-role="add-summary-btn"]');
+    this.editSummaryBtn = this.querySelector('[data-role="edit-summary-btn"]');
+    this.nextExperienceTempKey = 1;
 
     this.educationList = this.querySelector('[data-role="education-list"]');
     this.experienceList = this.querySelector('[data-role="experience-list"]');
     this.contactReadonly = this.querySelector('[data-role="contact-readonly"]');
     this.contactEdit = this.querySelector('[data-role="contact-edit"]');
     this.contactEditBtn = this.querySelector('[data-action="edit-contact"]');
+    this.websiteList = this.querySelector('[data-role="website-list"]');
+    this.primaryWebsiteSelect = this.querySelector('[data-primary-website="true"]');
+    this.addWebsiteButton = this.querySelector('[data-action="add-contact-website"]');
 
     this.sortHighlights();
     this.refreshHighlightIndexes();
     this.configureTemplateSelectors();
     this.bindEvents();
     this.hydrate();
+
+    // Handle PDF open buttons rendered as buttons so styling matches other action buttons.
+    this.addEventListener("click", (event) => {
+      const pdfBtn = event.target.closest('button[data-action="open-pdf"]');
+      if (!pdfBtn) return;
+      const url = pdfBtn.dataset.pdfUrl;
+      if (!url) return;
+      window.open(url, "_blank");
+    });
   }
 
   bindEvents() {
@@ -158,6 +203,14 @@ class ResumeComposer extends HTMLElement {
         this.closeHighlightModal();
       } else if (action === "highlight-modal-save") {
         this.saveHighlightModalValue();
+      } else if (action === "open-summary-modal") {
+        this.openSummaryModal();
+      } else if (action === "summary-modal-cancel") {
+        this.closeSummaryModal();
+      } else if (action === "summary-modal-generate") {
+        this.generateSummary();
+      } else if (action === "summary-modal-save") {
+        this.saveSummaryModalValue();
       } else if (action === "edit-entry") {
         this.openEntryEdit(button.closest("article.entry-card"));
       } else if (action === "save-entry") {
@@ -165,10 +218,10 @@ class ResumeComposer extends HTMLElement {
       }
     });
 
-    this.querySelectorAll('[data-role="contact-select"]').forEach((select) => {
-      select.dataset.currentValue = select.value || "";
-      select.addEventListener("change", () => this.handleContactSelectChange(select));
-    });
+    this.querySelectorAll('[data-role="contact-select"]').forEach((select) =>
+      this.attachContactSelectListener(select),
+    );
+    this.addWebsiteButton?.addEventListener("click", () => this.addContactWebsiteSelect());
 
     this.querySelector('[data-action="contact-modal-cancel"]')?.addEventListener("click", () =>
       this.closeContactModal(),
@@ -196,6 +249,10 @@ class ResumeComposer extends HTMLElement {
         this.saveHighlightModalValue();
       }
     });
+    this.summaryModal?.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      this.closeSummaryModal();
+    });
     this.highlightCreateResult?.addEventListener("htmx:afterSwap", () => this.handleHighlightCreateResult());
     this.addEventListener("keydown", (event) => this.handleHighlightListKeydown(event));
     this.addEventListener("dragstart", (event) => this.handleHighlightDragStart(event));
@@ -204,6 +261,7 @@ class ResumeComposer extends HTMLElement {
     this.addEventListener("dragend", () => this.handleHighlightDragEnd());
 
     this.form?.addEventListener("submit", () => {
+      this.clearValidationError();
       const payload = this.buildPayload();
       this.payloadInput.value = JSON.stringify(payload);
     });
@@ -352,9 +410,50 @@ class ResumeComposer extends HTMLElement {
   renderExperienceHighlights(entry, activeHighlights = []) {
     const active = this.normalizeHighlights(activeHighlights);
     const activeKeys = new Set(active.map((item) => this.highlightKey(item)));
-    const available = this.reusable.highlights.filter((item) => !activeKeys.has(this.highlightKey(item)));
+    const available = this.getAvailableHighlightsForEntry(entry, activeKeys);
     this.populateHighlightSelect(this.getHighlightSelect(entry, "active-highlights"), active);
     this.populateHighlightSelect(this.getHighlightSelect(entry, "available-highlights"), available, { sort: true });
+  }
+
+  getEntryExperienceId(entry) {
+    const key = this.getEntryExperienceKey(entry);
+    if (!key) {
+      return null;
+    }
+    const parsed = Number(key);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  getEntryExperienceKey(entry) {
+    if (!entry) {
+      return null;
+    }
+    const experienceIdValue = entry.dataset.experienceId;
+    if (!experienceIdValue) {
+      return null;
+    }
+    return experienceIdValue;
+  }
+
+  getAvailableHighlightsForEntry(entry, activeKeys = new Set()) {
+    const experienceKey = this.getEntryExperienceKey(entry);
+    if (!experienceKey) {
+      return [];
+    }
+    return this.reusable.highlights.filter((item) => {
+      const ownerId = item.experience_id ?? item.experienceId;
+      if (ownerId === undefined || ownerId === null) {
+        return false;
+      }
+      const ownerKey = String(ownerId);
+      if (ownerKey !== experienceKey) {
+        return false;
+      }
+      if (activeKeys.has(this.highlightKey(item))) {
+        return false;
+      }
+      return true;
+    });
   }
 
   clearSelectedHighlights(entry) {
@@ -588,11 +687,18 @@ class ResumeComposer extends HTMLElement {
       return;
     }
     this.setHighlightModalError("");
+    const experienceId = this.getEntryExperienceId(this.pendingHighlightEntry);
+    const experienceKey = this.getEntryExperienceKey(this.pendingHighlightEntry);
+    if (experienceId === null) {
+      this.handleLocalHighlightCreation(value, experienceKey);
+      return;
+    }
+    const values = { value, experience_id: experienceId };
     htmx.ajax("POST", "/ui/highlights/create", {
       source: this.querySelector('[data-action="highlight-modal-save"]'),
       target: this.highlightCreateResult,
       swap: "innerHTML",
-      values: { value },
+      values,
     });
   }
 
@@ -608,10 +714,22 @@ class ResumeComposer extends HTMLElement {
     }
     const text = payload.dataset.highlightText || "";
     const id = Number(payload.dataset.highlightId);
+    const experienceIdValue = payload.dataset.highlightExperienceId;
+    const parsedExperienceId =
+      typeof experienceIdValue !== "undefined" && experienceIdValue !== ""
+        ? Number(experienceIdValue)
+        : null;
+    const experienceId =
+      parsedExperienceId !== null && !Number.isNaN(parsedExperienceId) ? parsedExperienceId : null;
     const highlight = {
       id: Number.isNaN(id) ? null : id,
       text,
+      experience_id: experienceId,
     };
+    this.finalizeHighlightCreation(highlight);
+  }
+
+  finalizeHighlightCreation(highlight) {
     const reusableHighlight = this.upsertReusableHighlight(highlight);
     this.refreshAvailableHighlightsAcrossEntries();
     if (this.pendingHighlightEntry) {
@@ -620,19 +738,151 @@ class ResumeComposer extends HTMLElement {
     this.closeHighlightModal();
   }
 
+  handleLocalHighlightCreation(text, experienceKey) {
+    if (!text || !experienceKey) {
+      this.setHighlightModalError("The highlight could not be created.");
+      return;
+    }
+    const highlight = {
+      id: null,
+      text,
+      experience_id: experienceKey,
+    };
+    this.finalizeHighlightCreation(highlight);
+  }
+
+  openSummaryModal() {
+    if (this.summaryModalInput) {
+      this.summaryModalInput.value = this.summaryInput?.value || "";
+    }
+    this.setSummaryModalError("");
+    if (this.summaryModal && !this.summaryModal.open) {
+      this.summaryModal.showModal();
+    }
+    queueMicrotask(() => this.summaryModalInput?.focus());
+  }
+
+  closeSummaryModal() {
+    if (this.summaryModal?.open) {
+      this.summaryModal.close();
+    }
+    this.setSummaryModalError("");
+    this.setSummaryModalBusy(false);
+  }
+
+  setSummaryModalError(message) {
+    if (!this.summaryModalError) {
+      return;
+    }
+    if (!message) {
+      this.summaryModalError.setAttribute("hidden", "");
+      this.summaryModalError.textContent = "";
+      this.summaryModalError.className = "highlight-modal-error";
+      return;
+    }
+    this.summaryModalError.removeAttribute("hidden");
+    this.summaryModalError.className = "highlight-modal-error error-banner";
+    this.summaryModalError.textContent = message;
+  }
+
+  setSummaryModalBusy(isBusy) {
+    if (this.summaryGenerateButton) {
+      this.summaryGenerateButton.disabled = isBusy;
+    }
+    if (this.summarySaveButton) {
+      this.summarySaveButton.disabled = isBusy;
+    }
+  }
+
+  renderSummary() {
+    if (!this.summaryDisplay) {
+      return;
+    }
+    const value = this.summaryInput?.value.trim() || "";
+    this.summaryDisplay.textContent = value || "No summary added yet.";
+
+    // Toggle add vs edit icon buttons depending on whether a summary exists.
+    const hasSummary = value !== "";
+    if (this.addSummaryBtn) {
+      if (hasSummary) {
+        this.addSummaryBtn.setAttribute("hidden", "");
+      } else {
+        this.addSummaryBtn.removeAttribute("hidden");
+      }
+    }
+    if (this.editSummaryBtn) {
+      if (hasSummary) {
+        this.editSummaryBtn.removeAttribute("hidden");
+      } else {
+        this.editSummaryBtn.setAttribute("hidden", "");
+      }
+    }
+  }
+
+  saveSummaryModalValue() {
+    if (!this.summaryInput || !this.summaryModalInput) {
+      return;
+    }
+    this.summaryInput.value = this.summaryModalInput.value.trim();
+    this.renderSummary();
+    this.closeSummaryModal();
+  }
+
+  async generateSummary() {
+    if (!this.summaryModalInput) {
+      return;
+    }
+
+    this.setSummaryModalError("");
+    this.setSummaryModalBusy(true);
+
+    try {
+      const response = await fetch("/summaries/generate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ resume: this.buildPayload() }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload.detail || "Could not generate summary.");
+      }
+      if (typeof payload.summary !== "string" || payload.summary.trim() === "") {
+        throw new Error("The summary service returned an empty response.");
+      }
+      this.summaryModalInput.value = payload.summary.trim();
+    } catch (error) {
+      this.setSummaryModalError(error instanceof Error ? error.message : "Could not generate summary.");
+      return;
+    } finally {
+      this.setSummaryModalBusy(false);
+    }
+  }
+
   upsertReusableHighlight(highlight) {
     const existingById =
       highlight.id !== null && typeof highlight.id !== "undefined"
         ? this.highlightById.get(Number(highlight.id))
         : null;
     if (existingById) {
+      if (highlight.experience_id !== null && typeof highlight.experience_id !== "undefined") {
+        existingById.experience_id = highlight.experience_id;
+      }
       return existingById;
     }
     const existingByText = this.highlightByText.get(highlight.text);
     if (existingByText) {
+      if (highlight.experience_id !== null && typeof highlight.experience_id !== "undefined") {
+        existingByText.experience_id = highlight.experience_id;
+      }
       return existingByText;
     }
-    this.reusable.highlights.push({ id: highlight.id, text: highlight.text });
+    this.reusable.highlights.push({
+      id: highlight.id,
+      text: highlight.text,
+      experience_id: highlight.experience_id ?? null,
+    });
     this.sortHighlights();
     this.refreshHighlightIndexes();
     return this.highlightByText.get(highlight.text) ?? { id: highlight.id, text: highlight.text };
@@ -667,9 +917,18 @@ class ResumeComposer extends HTMLElement {
       const activeKeys = new Set(
         this.getEntryHighlights(entry, "active-highlights").map((item) => this.highlightKey(item)),
       );
-      const available = this.reusable.highlights.filter((item) => !activeKeys.has(this.highlightKey(item)));
+      const available = this.getAvailableHighlightsForEntry(entry, activeKeys);
       this.populateHighlightSelect(this.getHighlightSelect(entry, "available-highlights"), available, { sort: true });
     });
+  }
+
+  attachContactSelectListener(select) {
+    if (!select || select.dataset.listenerAttached === "true") {
+      return;
+    }
+    select.dataset.listenerAttached = "true";
+    select.dataset.currentValue = select.value || "";
+    select.addEventListener("change", () => this.handleContactSelectChange(select));
   }
 
   handleContactSelectChange(select) {
@@ -683,6 +942,9 @@ class ResumeComposer extends HTMLElement {
       return;
     }
     select.dataset.currentValue = value;
+    if (select.dataset.multi === "true") {
+      return;
+    }
     this.setField(field, value);
   }
 
@@ -752,6 +1014,78 @@ class ResumeComposer extends HTMLElement {
     }
   }
 
+  addContactWebsiteSelect(value = "", options = { focus: true }) {
+    if (!this.websiteList) {
+      return;
+    }
+    const select = this.createContactWebsiteSelect(value);
+    if (!select) {
+      return;
+    }
+    this.websiteList.append(select);
+    if (options.focus !== false) {
+      select.focus();
+    }
+  }
+
+  createContactWebsiteSelect(value = "") {
+    if (!this.primaryWebsiteSelect) {
+      return null;
+    }
+    const select = this.primaryWebsiteSelect.cloneNode(true);
+    select.dataset.multi = "true";
+    select.removeAttribute("data-primary-website");
+    select.dataset.currentValue = value || "";
+    this.ensureSelectOption(select, value);
+    select.value = value || "";
+    this.attachContactSelectListener(select);
+    return select;
+  }
+
+  clearWebsiteList() {
+    if (!this.websiteList) {
+      return;
+    }
+    this.websiteList.replaceChildren();
+  }
+
+  getWebsiteSelects() {
+    const selects = [];
+    if (this.primaryWebsiteSelect) {
+      selects.push(this.primaryWebsiteSelect);
+    }
+    if (this.websiteList) {
+      selects.push(
+        ...Array.from(this.websiteList.querySelectorAll('select[data-field="contact.website"]')),
+      );
+    }
+    return selects;
+  }
+
+  getWebsiteValues() {
+    return this.getWebsiteSelects()
+      .map((select) => cleanValue(select?.value || "") ?? null)
+      .filter(Boolean);
+  }
+
+  renderWebsiteInputs(values = []) {
+    if (!this.primaryWebsiteSelect) {
+      return;
+    }
+    const normalized =
+      Array.isArray(values) && values.length
+        ? values.map((item) => (typeof item === "string" ? item.trim() : "")).filter(Boolean)
+        : [];
+    const primaryValue = normalized.shift() ?? "";
+    if (primaryValue) {
+      this.ensureSelectOption(this.primaryWebsiteSelect, primaryValue);
+    }
+    this.primaryWebsiteSelect.value = primaryValue;
+    this.primaryWebsiteSelect.dataset.currentValue = primaryValue || "";
+    this.clearWebsiteList();
+    normalized.forEach((value) => this.addContactWebsiteSelect(value, { focus: false }));
+  }
+
   openContactEdit() {
     this.contactReadonly?.setAttribute("hidden", "");
     this.contactEdit?.removeAttribute("hidden");
@@ -766,7 +1100,7 @@ class ResumeComposer extends HTMLElement {
   }
 
   updateContactDisplay() {
-    const fields = ["name", "email", "phone", "location", "website"];
+    const fields = ["name", "email", "phone", "location"];
     fields.forEach((field) => {
       const select = this.querySelector(`[data-field="contact.${field}"]`);
       const display = this.querySelector(`[data-contact-display="${field}"]`);
@@ -774,6 +1108,11 @@ class ResumeComposer extends HTMLElement {
         display.textContent = select?.value || "—";
       }
     });
+    const websitesDisplay = this.querySelector('[data-contact-display="websites"]');
+    if (websitesDisplay) {
+      const websites = this.getWebsiteValues();
+      websitesDisplay.textContent = websites.length ? websites.join(", ") : "—";
+    }
   }
 
   openEntryEdit(article) {
@@ -820,6 +1159,25 @@ class ResumeComposer extends HTMLElement {
     }
   }
 
+  setValidationError(message) {
+    if (!this.errorBanner || !this.errorBannerMessage) {
+      return;
+    }
+    const text = message?.trim() || DEFAULT_RESUME_VALIDATION_ERROR_MESSAGE;
+    this.errorBannerMessage.textContent = text;
+    this.errorBanner.removeAttribute("hidden");
+  }
+
+  clearValidationError() {
+    if (!this.errorBanner) {
+      return;
+    }
+    this.errorBanner.setAttribute("hidden", "");
+    if (this.errorBannerMessage) {
+      this.errorBannerMessage.textContent = "";
+    }
+  }
+
   hydrate() {
     if (this.initialResume) {
       this.setField("title", this.initialResume.title || "");
@@ -828,7 +1186,16 @@ class ResumeComposer extends HTMLElement {
       this.setField("contact.email", contact.email || "");
       this.setField("contact.phone", contact.phone || "");
       this.setField("contact.location", contact.location || "");
-      this.setField("contact.website", contact.website || "");
+      const websites =
+        Array.isArray(contact.websites) && contact.websites.length
+          ? contact.websites
+          : contact.website
+          ? [contact.website]
+          : [];
+      this.renderWebsiteInputs(websites);
+      if (this.summaryInput) {
+        this.summaryInput.value = this.initialResume.summary || "";
+      }
 
       // Switch contact to read-only card
       this.updateContactDisplay();
@@ -839,6 +1206,7 @@ class ResumeComposer extends HTMLElement {
       (this.initialResume.education || []).forEach((education) => this.addEducationEntry(education, false));
       (this.initialResume.experiences || []).forEach((experience) => this.addExperienceEntry(experience, false));
     }
+    this.renderSummary();
     // No auto-add of empty entries; user clicks Add to create new ones
   }
 
@@ -1032,6 +1400,11 @@ class ResumeComposer extends HTMLElement {
       </div>
     `;
     this.experienceList.append(article);
+    const experienceKey =
+      initial.id !== undefined && initial.id !== null
+        ? String(initial.id)
+        : `temp-${this.nextExperienceTempKey++}`;
+    article.dataset.experienceId = experienceKey;
 
     Object.entries(initial).forEach(([key, value]) => {
       const input = article.querySelector(`[data-field="${key}"]`);
@@ -1048,6 +1421,10 @@ class ResumeComposer extends HTMLElement {
   }
 
   buildPayload() {
+    const websites = this.getWebsiteValues();
+    const primaryWebsite =
+      websites[0] ?? cleanValue(this.primaryWebsiteSelect?.value || "") ?? null;
+
     const payload = {
       title: this.querySelector('[data-field="title"]').value.trim(),
       contact_info: {
@@ -1055,9 +1432,10 @@ class ResumeComposer extends HTMLElement {
         email: this.querySelector('[data-field="contact.email"]').value.trim(),
         phone: cleanValue(this.querySelector('[data-field="contact.phone"]').value),
         location: cleanValue(this.querySelector('[data-field="contact.location"]').value),
-        website: cleanValue(this.querySelector('[data-field="contact.website"]').value),
+        website: primaryWebsite,
+        websites,
       },
-      summary: null,
+      summary: cleanValue(this.summaryInput?.value || ""),
       education: [],
       experiences: [],
     };
@@ -1263,4 +1641,20 @@ document.body.addEventListener("htmx:afterSwap", (event) => {
   if (event.target && event.target.id === "main-view") {
     initDirectory();
   }
+});
+
+document.body.addEventListener("htmx:beforeRequest", (event) => {
+  const composer = findComposerForEvent(event);
+  composer?.clearValidationError();
+});
+
+document.body.addEventListener("htmx:responseError", (event) => {
+  const xhr = event.detail?.xhr;
+  if (!xhr || xhr.status !== 400) {
+    return;
+  }
+  const composer = findComposerForEvent(event);
+  const message = extractResumeErrorMessage(xhr.responseText);
+  const fallback = xhr.statusText || DEFAULT_RESUME_VALIDATION_ERROR_MESSAGE;
+  composer?.setValidationError(message || fallback);
 });

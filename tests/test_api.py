@@ -45,10 +45,6 @@ def client(tmp_path: Path) -> TestClient:
 
 
 def test_create_resume_and_export(client: TestClient) -> None:
-    highlight_response = client.post("/highlights", json={"text": "Improved deployment speed by 40%."})
-    assert highlight_response.status_code == 201
-    highlight_id = highlight_response.json()["id"]
-
     payload = {
         "title": "Senior Software Engineer Resume",
         "contact_info": {
@@ -80,7 +76,7 @@ def test_create_resume_and_export(client: TestClient) -> None:
                 "is_current": True,
                 "description": "Led platform modernization.",
                 "highlights": [
-                    {"id": highlight_id},
+                    {"text": "Improved deployment speed by 40%."},
                     {"text": "Designed an event-driven architecture for resume processing."},
                 ],
             }
@@ -91,7 +87,14 @@ def test_create_resume_and_export(client: TestClient) -> None:
     assert create_response.status_code == 201
     created = create_response.json()
     resume_id = created["id"]
-    assert created["experiences"][0]["highlights"][0]["id"] == highlight_id
+    experience = created["experiences"][0]
+    assert len(experience["highlights"]) == 2
+    assert {entry["text"] for entry in experience["highlights"]} == {
+        "Improved deployment speed by 40%.",
+        "Designed an event-driven architecture for resume processing.",
+    }
+    for highlight in experience["highlights"]:
+        assert highlight["experience_id"] == experience["id"]
 
     export_response = client.get(f"/resumes/{resume_id}/export")
     assert export_response.status_code == 200
@@ -267,9 +270,31 @@ def test_generate_summary_provider_failure_returns_503(
 
 
 def test_create_highlight_rejects_blank_text(client: TestClient) -> None:
-    response = client.post("/highlights", json={"text": "   "})
-    assert response.status_code == 400
-    assert response.json()["detail"] == "Highlight text is required."
+    payload = {
+        "title": "Highlight Parent Resume",
+        "contact_info": {"name": "Blank Tester", "email": "blank@example.com"},
+        "summary": None,
+        "education": [],
+        "experiences": [
+            {
+                "job_title": "Highlight Tester",
+                "employer": "Highlight Labs",
+                "highlights": [{"text": "Baseline highlight"}],
+            }
+        ],
+    }
+    response = client.post("/resumes", json=payload)
+    assert response.status_code == 201
+    resume_id = response.json()["id"]
+    session_factory = app.state._testing_session_local
+    with session_factory() as db:
+        experience_id = db.scalar(
+            select(models.Experience.id).where(models.Experience.resume_id == resume_id)
+        )
+    assert experience_id is not None
+    highlight_response = client.post("/highlights", json={"text": "   ", "experience_id": experience_id})
+    assert highlight_response.status_code == 400
+    assert highlight_response.json()["detail"] == "Highlight text is required."
 
 
 def test_ui_home_and_document_pages_render(client: TestClient) -> None:
@@ -480,6 +505,13 @@ def test_directory_dashboard_and_experience_crud(client: TestClient) -> None:
     experience_resume = client.post("/resumes", json=resume_payload_experience)
     assert experience_resume.status_code == 201
 
+    with session_factory() as db:
+        directory_experience = db.scalar(
+            select(models.Experience).where(models.Experience.job_title == "Founder and Lead Engineer")
+        )
+        assert directory_experience is not None
+        directory_experience_id = directory_experience.id
+
     job_title_original = "Founder and Lead Engineer"
     job_title_new = "Principal Engineer"
     rename_job_title = client.post(
@@ -510,7 +542,7 @@ def test_directory_dashboard_and_experience_crud(client: TestClient) -> None:
 
     highlight_add = client.post(
         "/ui/directory/experience/highlights/create",
-        data={"value": "Directory Highlight"},
+        data={"value": "Directory Highlight", "experience_id": str(directory_experience_id)},
     )
     assert highlight_add.status_code == 200
     with session_factory() as db:
@@ -528,8 +560,6 @@ def test_directory_dashboard_and_experience_crud(client: TestClient) -> None:
     with session_factory() as db:
         assert db.get(models.Highlight, highlight_id) is None
 
-    locked_highlight_resp = client.post("/highlights", json={"text": "Locked Directory Highlight"})
-    locked_highlight_id = locked_highlight_resp.json()["id"]
     resume_payload_with_highlight = {
         "title": "Directory Highlight Resume",
         "contact_info": {
@@ -545,12 +575,18 @@ def test_directory_dashboard_and_experience_crud(client: TestClient) -> None:
             {
                 "job_title": "Engineer",
                 "employer": "Company",
-                "highlights": [{"id": locked_highlight_id}],
+                "highlights": [{"text": "Locked Directory Highlight"}],
             }
         ],
     }
     resume_with_highlight = client.post("/resumes", json=resume_payload_with_highlight)
     assert resume_with_highlight.status_code == 201
+    with session_factory() as db:
+        locked_highlight = db.scalar(
+            select(models.Highlight).where(models.Highlight.text == "Locked Directory Highlight")
+        )
+        assert locked_highlight is not None
+        locked_highlight_id = locked_highlight.id
     locked_highlight_locked_delete = client.post(
         f"/ui/directory/experience/highlights/{locked_highlight_id}/delete"
     )
@@ -558,7 +594,34 @@ def test_directory_dashboard_and_experience_crud(client: TestClient) -> None:
 
 
 def test_ui_highlight_create_partial_returns_payload(client: TestClient) -> None:
-    response = client.post("/ui/highlights/create", data={"value": "Modal Created Highlight"})
+    resume_payload = {
+        "title": "Modal Highlight Resume",
+        "contact_info": {"name": "Modal Tester", "email": "modal@example.com"},
+        "summary": None,
+        "education": [],
+        "experiences": [
+            {
+                "job_title": "Modal Tester",
+                "employer": "Modal Employer",
+                "start_date": "2023-01-01",
+                "end_date": None,
+                "highlights": [],
+            }
+        ],
+    }
+    resume_response = client.post("/resumes", json=resume_payload)
+    assert resume_response.status_code == 201
+    resume_id = resume_response.json()["id"]
+    session_factory = app.state._testing_session_local
+    with session_factory() as db:
+        experience_id = db.scalar(
+            select(models.Experience.id).where(models.Experience.resume_id == resume_id)
+        )
+    assert experience_id is not None
+    response = client.post(
+        "/ui/highlights/create",
+        data={"value": "Modal Created Highlight", "experience_id": experience_id},
+    )
     assert response.status_code == 200
     assert 'data-role="highlight-create-payload"' in response.text
     assert 'data-status="success"' in response.text

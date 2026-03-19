@@ -1,0 +1,114 @@
+@page {
+  size: letter;
+  margin: 0.65in;
+}
+
+:root {
+  color: #111827;
+  font-family: "Helvetica Neue", Arial, sans-serif;
+  font-size: 11pt;
+  line-height: 1.45;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  color: #111827;
+  background: #ffffff;
+}
+
+.resume-document {
+  display: grid;
+  gap: 1.4rem;
+}
+
+.resume-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 2px solid #d1d5db;
+}
+
+.resume-header h1 {
+  margin: 0;
+  font-size: 2rem;
+  line-height: 1.1;
+}
+
+.resume-summary {
+  margin: 0.6rem 0 0;
+  max-width: 44rem;
+  color: #374151;
+}
+
+.contact-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-width: 13rem;
+  text-align: right;
+  color: #4b5563;
+}
+
+.contact-list li + li {
+  margin-top: 0.2rem;
+}
+
+.resume-section {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.resume-section h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #111827;
+}
+
+.resume-entry {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.entry-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: start;
+}
+
+.entry-header h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.entry-subtitle,
+.entry-dates,
+.entry-description {
+  margin: 0;
+}
+
+.entry-subtitle,
+.entry-dates {
+  color: #4b5563;
+}
+
+.entry-dates {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.highlight-list {
+  margin: 0;
+  padding-left: 1.15rem;
+}
+
+.highlight-list li + li {
+  margin-top: 0.25rem;
+}
